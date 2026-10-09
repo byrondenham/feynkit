@@ -320,7 +320,7 @@ def test_two_seeds_subdivide_a_non_smooth_edge_to_the_same_value(
     assert (stratum.dimension, stratum.degree, stratum.mu_t) == (0, 1, 2)
     assert stratum.method == "subdivision"
     assert [str(e) for e in stratum.generators] == ["t1 - 1"]
-    assert not a.complete and len(a.subdivided) == 1
+    assert a.complete and len(a.subdivided) == 1
     assert a.primes and all(p < 2**29 for p in a.primes)
 
 
@@ -331,9 +331,9 @@ def test_a_curve_of_singular_points_on_a_non_smooth_two_face(
 ) -> None:
     """G = (x + y - 1)^2 + z + w + z^2/w. The face on the exponents of x and y is a polygon with
     the cone spanned by (0, 0, 1, 0) and (0, 0, 1, 2) in the chart, which is not smooth. Its
-    polynomial has a double line x + y = 1 of singular points in the orbit, a curve with two
-    points, each of dimension 1 or more. The candidates of a subdivided face come from the corner
-    charts only, so the curve is undecided, with a reason that says so, and has no mu^T."""
+    polynomial has a double line x + y = 1 of singular points in the orbit. Through the
+    subdivision the line is decided, from the candidates of the corner charts and of the fibres
+    of the orbits, with mu^T = -2, the value of the quotient chart; nothing fails."""
     x, y, z, w = sp.symbols("x y z w")
     g = sp.expand((x + y - 1) ** 2 + z + w + z**2 / w)
     # The exponents of x, y with z = 0 and w = 1 (g * w shifts the exponent of w by one).
@@ -341,22 +341,21 @@ def test_a_curve_of_singular_points_on_a_non_smooth_two_face(
     indices = [i for i, p in enumerate(points) if p[2] == 0 and p[3] == 1]
     assert len(indices) == 6
     a = singular_strata_from_polynomial(g, [x, y, z, w], faces=[indices], timeout=120, seed=seed)
-    curves = by_dimension(a)[1]
-    assert len(curves) == 1 and curves[0].mu_t is None
-    assert "corner charts only" in (curves[0].reason or "")
-    assert curves[0].method == "subdivision"
-    assert not a.complete and a.subdivided == (tuple(indices),)
+    (curve,) = by_dimension(a)[1]
+    assert curve.reason is None and curve.mu_t == -2 and curve.method == "subdivision"
+    assert a.complete and a.failures == () and a.subdivided == (tuple(indices),)
 
 
 @requires_singular
-def test_a_jump_inside_the_exceptional_fibre_leaves_the_curve_undecided(
+def test_a_jump_inside_the_exceptional_fibre_is_found_by_the_fibre_candidates(
     subdivision_path: None,
 ) -> None:
     """G = (1 + x + y)^2 + z (1 + x w + w^2), face z = w = 0 with the non-smooth cone spanned by
     (0, 1) and (2, -1). Over the line 1 + x + y = 0 the interior ray contributes the number of
     distinct roots w of 1 + x w + w^2, which is 2 except at x = +-2. A corner chart does not see
-    that jump, so no piece of positive dimension may be decided; beta differs between the
-    points (0, -1) and (2, -3) of the line."""
+    that jump; the fibre of the orbit of the interior ray does. Through the subdivision the
+    line is mu^T = -2 and the points x = +-2 have mu^T = -1, and beta differs between the
+    points (0, -1) and (2, -3) of the line (2 and 1)."""
     x, y, z, w = sp.symbols("x y z w")
     variables = [x, y, z, w]
     g = sp.expand((1 + x + y) ** 2 + z * (1 + x * w + w**2))
@@ -367,9 +366,11 @@ def test_a_jump_inside_the_exceptional_fibre_leaves_the_curve_undecided(
         if dim == 2 and all(data.points[i][2] == 0 and data.points[i][3] == 0 for i in idx)
     )
     a = singular_strata_from_polynomial(g, variables, faces=[list(key)], timeout=60)
-    assert a.strata and not a.complete
-    positive = [s for s in a.strata if s.dimension and s.dimension > 0]
-    assert positive and all(s.mu_t is None and s.reason for s in positive)
+    assert a.complete and a.failures == ()
+    assert sorted((s.dimension, s.mu_t) for s in a.strata) == [(0, -1), (0, -1), (1, -2)]
+    assert sorted(
+        tuple(sorted(str(e) for e in s.generators)) for s in a.strata if not s.dimension
+    ) == [("t1 + 2", "t2 - 1"), ("t1 - 2", "t2 + 3")]
     terms = {m: Fraction(int(c)) for m, c in sp.Poly(g, *variables).terms()}
     cover = strata_module._Cover(data, key, normal_cone(data, key), terms, 0, 60)
     singular = _singular_binary()
@@ -380,6 +381,62 @@ def test_a_jump_inside_the_exceptional_fibre_leaves_the_curve_undecided(
         for q in ((0, -1), (2, -3))
     ]
     assert betas == [2, 1]
+
+
+@requires_singular
+@pytest.mark.parametrize("seed", [0, 1])
+def test_a_cone_that_is_not_simplicial_is_decided_through_the_fibre_candidates(seed: int) -> None:
+    """G = (1 + x + y)^2 + z (1 + w + v + x w v): the face of x and y has a cone over a square, with
+    no quotient chart. Each triangulation of it is unimodular, and the layer 1 + w + v + x w v
+    of the exceptional fibre splits into two lines at x = 1, so beta jumps at (1, -2) and there
+    only. The line is decided with mu^T = -2 and the point with -1, for two subdivisions, and
+    the answer is complete."""
+    x, y, z, w, v = sp.symbols("x y z w v")
+    variables = [x, y, z, w, v]
+    g = sp.expand((1 + x + y) ** 2 + z * (1 + w + v + x * w * v))
+    face = orbit_face(g, variables, [z, w, v])
+    data = polytope_data(sorted(sp.Poly(g, *variables).monoms()))
+    assert not normal_cone(data, face).simplicial
+    a = singular_strata_from_polynomial(g, variables, faces=[face], timeout=120, seed=seed)
+    assert sorted(summary(a), key=repr) == sorted(
+        [
+            (1, ["t1 + t2 + 1"], [["t1 - 1", "t2 + 2"]], -2),
+            (0, ["t1 - 1", "t2 + 2"], [], -1),
+        ],
+        key=repr,
+    )
+    assert {s.method for s in a.strata} == {"subdivision"}
+    assert a.complete and a.failures == () and len(a.subdivided) == 1
+
+
+@requires_singular
+def test_the_fibre_candidates_of_the_conic_example_are_its_two_jump_points() -> None:
+    """G = (1 + x + y)^2 + z (1 + w + v + w^2 + 2 x w v + v^2), a conic in a two-dimensional
+    exceptional fibre, singular at x = -1/2 and two parallel lines at x = 1. The cone is
+    simplicial and has the quotient chart, so the fibre candidates are forced on: the
+    intersection of two independent draws, with the singular locus of the line (none), is
+    exactly the points (-1/2, -1/2) and (1, -2)."""
+    x, y, z, w, v = sp.symbols("x y z w v")
+    variables = [x, y, z, w, v]
+    g = sp.expand((1 + x + y) ** 2 + z * (1 + w + v + w**2 + 2 * x * w * v + v**2))
+    data = polytope_data(sorted(sp.Poly(g, *variables).monoms()))
+    face = tuple(orbit_face(g, variables, [z, w, v]))
+    terms = {m: Fraction(int(c)) for m, c in sp.Poly(g, *variables).terms()}
+    singular = _singular_binary()
+    assert singular is not None
+    cover = strata_module._Cover(data, face, normal_cone(data, face), terms, 0, 120)
+    fibres = cover.fibres(seed=0, timeout=120, singular=singular)
+    assert len(fibres) == 4
+    names = sp.symbols("t1 t2")
+    for seed in (0, 1):
+        found = strata_module._fibre_candidates(
+            fibres, 2, "t1+t2+1", 1, label="conic", seed=seed, singular=singular, timeout=120
+        )
+        points = set()
+        for ideal in found:
+            (solution,) = sp.solve([sp.sympify(e) for e in ideal.split(",")], names, dict=True)
+            points.add(tuple(solution[n] for n in names))
+        assert points == {(sp.Rational(-1, 2), sp.Rational(-1, 2)), (1, -2)}
 
 
 @requires_singular
@@ -401,6 +458,7 @@ def test_a_failure_of_the_condition_in_an_orbit_leaves_beta_undecided(
     ]
     assert origin.mu_t is None
     assert "failed in the orbit" in (origin.reason or "")
+    assert not a.complete and a.failures
 
 
 @requires_singular

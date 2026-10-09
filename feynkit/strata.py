@@ -820,11 +820,6 @@ class _Point:
 
 _GENERATOR = sp.Dummy("a")
 
-_CORNER_ONLY = (
-    "on a subdivided face the candidates come from the corner charts only, and jumps of the "
-    "fibre integral inside the exceptional fibre are not yet located"
-)
-
 # The most random linear forms tried when looking for a primitive element of a set of points.
 _SHAPE_TRIES = 6
 
@@ -856,8 +851,10 @@ class _Face:
         singular: str,
         salt: str = "",
         method: str = "smooth chart",
+        fibres: Mapping[int, _OrbitStrata] | None = None,
     ) -> None:
         self.method = method
+        self.fibres = fibres
         self.key = key
         self.chart = chart
         self.d = d
@@ -1088,7 +1085,8 @@ class _Face:
         comp = member.comp
         parts = self.singular_part(comp)
         failed: list[str] = []
-        for section in self.sections:
+        corners = len(self.sections)
+        for position, section in enumerate(self.sections):
             self.r, self.g = section
             for size in range(self.r + 1):
                 for subset in itertools.combinations(range(self.r), size):
@@ -1112,15 +1110,30 @@ class _Face:
                         )
                         continue
                     parts += found
-                    if len(self.sections) > 1:
-                        continue  # the criterion is for a single smooth chart
                     for text in reasons:
+                        shown = f"in the corner chart {position}: {text}" if corners > 1 else text
                         self.failures.append(
                             ConditionFailure(
-                                self.key, comp.dim, _parse(comp.gens, self.tnames), subset, text
+                                self.key, comp.dim, _parse(comp.gens, self.tnames), subset, shown
                             )
                         )
         self.r, self.g = self.sections[0]
+        if self.fibres:
+            try:
+                parts += _fibre_candidates(
+                    self.fibres,
+                    self.d,
+                    comp.gens,
+                    comp.dim,
+                    label=f"{self.key}:{comp.key}",
+                    seed=self.seed,
+                    singular=self.singular,
+                    timeout=self.timeout,
+                )
+            except ComputationError as exc:
+                if not str(exc).startswith("undecided: "):
+                    raise
+                failed.append(f"fibre candidates: {str(exc)[len('undecided: ') :]}")
         if failed:
             self.candidate_reasons.setdefault(index, []).extend(failed)
         out: list[_Comp] = []
@@ -1345,8 +1358,6 @@ class _Face:
                 reasons += self.candidate_reasons.get(j, [])
             lower = [j for j in range(count) if (j, i) in relation and owner[j] != i]
             removed = [j for j in lower if not any((j, m) in relation for m in lower if m != j)]
-            if self.method == "subdivision" and comps[i].dim > 0:
-                reasons.append(_CORNER_ONLY)
             reason = "; ".join(reasons) or None
             beta = self.members[i].beta
             out.append(
@@ -1364,6 +1375,412 @@ class _Face:
                 )
             )
         return out
+
+
+# --- candidates from the fibres of the orbits of a subdivision ---------------------------------
+
+# How many times the exponents of the master function are drawn again when the critical locus is
+# not reduced or is not finite over the member.
+_MASTER_DRAWS = 5
+
+
+class _Fibre:
+    """Closed sets of a member A of a face that contain every point where the Euler
+    characteristic of the fibre of a family in the torus can jump.
+
+    Let A be an irreducible closed subset of the orbit torus, with coordinates t_1, ..., t_k, and
+    Z a closed subset of the product of A with the torus of the coordinates t_(k+1), ..., t_(k+e)
+    of a fibre. For q in A the fibre Z_q is the set of the fibre coordinates over q.
+    :meth:`bifurcation` returns closed sets of A, outside which q -> chi(Z_q) is constant:
+
+    - the singular locus of A, and the images of the components of Z that do not dominate A;
+    - for the dominant components of relative dimension 0, the images of their singular points,
+      of the points where the projection to A is not etale, and of their boundary points in the
+      product of A with (P^1)^e: the covering of A by Z, a finite etale cover off these, has a
+      constant number of points in a fibre;
+    - for the dominant components of relative dimension d >= 1, taken one at a time, the sets of
+      the intersections of at least two of them, and of the intersection of the component with a
+      hypersurface V(u) through its singular and non-submersive points, and the sets of the
+      points of the family of critical points of a master function z^nu u^nu_0 on the fibres off
+      V(u), a family of relative dimension 0. For a generic exponent nu the Euler characteristic
+      of a smooth very affine fibre is, up to sign, the number of those critical points
+      (J. Huh, "The maximum likelihood degree of a very affine variety", Compos. Math. 149
+      (2013) 1245-1266, Thm 1, p. 2). The critical locus is reduced and finite over A, which
+      is checked, and the exponent is drawn again if it is not.
+
+    Counting the critical points of a logarithmic potential in a family to find where the Euler
+    characteristic of the fibre jumps is the device of S. Telen and M. Wiesmann ("Euler
+    stratifications of hypersurface families", arXiv:2407.18176 (2024), Thm 5.1, p. 16, and
+    Prop. 5.8 and Thm 5.7, p. 19). The Euler characteristic of the fibres of a morphism is a
+    constructible function of the base (A. Dimca, Sheaves in Topology, Springer 2004,
+    Prop. 4.1.31, p. 98), so it is constant off a proper closed set. All sets are computed over
+    Q by Singular.
+    """
+
+    def __init__(
+        self,
+        k: int,
+        e: int,
+        ideal: str,
+        dimension: int,
+        rng: random.Random,
+        singular: str,
+        timeout: float,
+    ) -> None:
+        self.k, self.e = k, e
+        self.ia, self.ka = ideal, dimension
+        self.t = [f"t{i + 1}" for i in range(k)]
+        self.z = [f"t{k + i + 1}" for i in range(e)]
+        self.names = [*self.t, *self.z]
+        self.tprod = "*".join(self.t)
+        self.zprod = "*".join(self.z)
+        self.allprod = "*".join(self.names)
+        self.rng = rng
+        self.singular = singular
+        self.timeout = timeout
+
+    def run(self, script: str, extra: Sequence[str] = ()) -> str:
+        ring = f"ring R = 0, ({','.join([*self.names, *extra])}), dp;\noption(redSB);\n"
+        return _singular_run(_HEADER + ring + script + "quit;\n", self.singular, self.timeout)
+
+    def line(self, out: str, tag: str) -> str:
+        found = re.search(rf"^{tag} (.*)$", out, re.MULTILINE)
+        if found is None:
+            raise _undecided(f"Singular printed {out.strip()[:100]!r} instead of {tag}")
+        return found.group(1).strip()
+
+    def components(self, gens: str) -> list[tuple[str, int]]:
+        """The prime components over Q of V(gens) in the torus of t and z, with dimensions."""
+        out = self.run(
+            f"ideal Z = {gens};\nZ = sat(Z, ideal({self.allprod}));\n"
+            'if (dim(std(Z)) < 0) { print("EMPTY"); quit; }\n'
+            "list L = minAssGTZ(Z); int i; ideal C;\n"
+            "for (i = 1; i <= size(L); i++) { C = std(L[i]);"
+            ' print("COMP " + string(dim(C)) + " ; " + string(C)); }\n'
+        )
+        return [
+            (m.group(2).strip(), int(m.group(1)))
+            for m in re.finditer(r"^COMP (-?\d+) ; (.*)$", out, re.MULTILINE)
+        ]
+
+    def image(self, gens: str) -> tuple[str, int]:
+        """The ideal in t of the closure of the projection of V(gens) to A, and its dimension
+        (-1 if empty)."""
+        out = self.run(
+            f"ideal Q = sat(eliminate(sat(ideal({gens}), ideal({self.allprod})), {self.zprod}),"
+            f" ideal({self.tprod}));\nQ = std(Q);"
+            ' print("IMG " + string(dim(Q)) + " ; " + string(Q));\n'
+        )
+        found = re.search(r"^IMG (-?\d+) ; (.*)$", out, re.MULTILINE)
+        if found is None:
+            raise _undecided(f"Singular printed {out.strip()[:100]!r} instead of an image")
+        dim = int(found.group(1))
+        return found.group(2).strip(), (dim - self.e if dim >= 0 else -1)
+
+    def intersect(self, ideals: Sequence[str]) -> str:
+        if len(ideals) == 1:
+            return ideals[0]
+        body = ", ".join(f"ideal({g})" for g in ideals)
+        out = self.run(f'ideal I = intersect({body});\nI = std(I); print("INT " + string(I));\n')
+        return self.line(out, "INT")
+
+    def escape(self, gens: str) -> list[str]:
+        """The images in A of the boundary points of the closure of V(gens) in A x (P^1)^e.
+
+        A boundary point has some z_i equal to 0 or infinity, so it maps to a boundary point of
+        the closure of the image in A x P^1; that image is computed by eliminating the other
+        fibre coordinates, and its points at 0 and at infinity (the chart u = 1/z_i) are
+        projected to A."""
+        found = []
+        for zi in self.z:
+            others = "*".join(c for c in self.z if c != zi)
+            reduced = (
+                f"ideal Ii = sat(eliminate(sat(ideal({gens}), ideal({self.allprod})), {others}),"
+                f" ideal({self.allprod}));\n"
+                if others
+                else f"ideal Ii = sat(ideal({gens}), ideal({self.allprod}));\n"
+            )
+            out = self.run(
+                reduced + f"ideal E0 = sat(Ii + ideal({zi}), ideal({self.tprod}));\n"
+                f"ideal Q0 = sat(eliminate(E0, {zi}), ideal({self.tprod})); Q0 = std(Q0);\n"
+                f"ideal J = eliminate(Ii + ideal({zi}*u - 1), {zi});\n"
+                f"ideal E1 = sat(J + ideal(u), ideal({self.tprod}));\n"
+                f"ideal Q1 = sat(eliminate(E1, u), ideal({self.tprod})); Q1 = std(Q1);\n"
+                'print("ESC " + string(dim(Q0)) + " ; " + string(Q0));\n'
+                'print("ESC " + string(dim(Q1)) + " ; " + string(Q1));\n',
+                extra=("u",),
+            )
+            for m in re.finditer(r"^ESC (-?\d+) ; (.*)$", out, re.MULTILINE):
+                if int(m.group(1)) >= 0:
+                    found.append(m.group(2).strip())
+        return found
+
+    def jacobian_sets(self, gens: str, delta: int) -> tuple[str, str]:
+        """The ideals of V(gens) at the points where the z-Jacobian has rank below e - delta
+        (the projection is not a submersion) and where the Jacobian has rank below the
+        codimension (the singular points)."""
+        n = self.k + self.e
+        out = self.run(
+            f"ideal Z = sat(ideal({gens}), ideal({self.allprod}));\n"
+            "matrix J = jacob(Z);\n"
+            f"matrix Jzz[nrows(J)][{self.e}]; int a; int b;\n"
+            f"for (a = 1; a <= nrows(J); a++) {{ for (b = 1; b <= {self.e}; b++)"
+            f" {{ Jzz[a, b] = J[a, {self.k} + b]; }} }}\n"
+            f"ideal RAM = Z + minor(Jzz, {self.e - delta});\n"
+            f"ideal SNG = Z + minor(J, {n - self.ka - delta});\n"
+            'print("RAM " + string(RAM)); print("SNG " + string(SNG));\n'
+        )
+        return self.line(out, "RAM"), self.line(out, "SNG")
+
+    def classify(
+        self, gens: str, equidimensional: bool = False
+    ) -> tuple[list[str], dict[int, list[str]], bool]:
+        """The parts of V(gens, A): the images that do not dominate A, the dominant parts by
+        relative dimension, and whether a part is all of A x torus (relative dimension e).
+
+        ``equidimensional`` takes the equidimensional parts in place of the prime components,
+        which is cheaper and enough for a family of relative dimension 0, since a part that
+        does not dominate A and lies in a dominant one has vertical tangents and is caught by
+        the ideal of the points where the projection is not etale."""
+        if equidimensional:
+            out = self.run(
+                f"ideal Z = sat(ideal({gens}, {self.ia}), ideal({self.allprod}));\n"
+                'if (dim(std(Z)) < 0) { print("EMPTY"); quit; }\n'
+                "list L = equidim(Z); int i; ideal C;\n"
+                "for (i = 1; i <= size(L); i++) { C = std(L[i]);"
+                ' print("COMP " + string(dim(C)) + " ; " + string(C)); }\n'
+            )
+            parts = [
+                (m.group(2).strip(), int(m.group(1)))
+                for m in re.finditer(r"^COMP (-?\d+) ; (.*)$", out, re.MULTILINE)
+            ]
+        else:
+            parts = self.components(f"{gens}, {self.ia}")
+        small: list[str] = []
+        groups: dict[int, list[str]] = {}
+        vertical = False
+        for ideal, dim in parts:
+            image, image_dim = self.image(ideal)
+            if image_dim < self.ka:
+                small.append(image)
+                continue
+            delta = dim - self.ka
+            vertical = vertical or delta == self.e
+            groups.setdefault(delta, []).append(ideal)
+        return small, groups, vertical
+
+    def bifurcation(self, gens: str, depth: int = 0) -> list[str]:
+        """Closed sets of the torus of t (ideals) containing the q in A where chi(Z_q) differs
+        from its value at a generic point of A, for Z = V(gens) (the singular locus of A is
+        added by the caller)."""
+        small, groups, vertical = self.classify(gens)
+        found = list(small)
+        if vertical:
+            return found  # Z contains the whole fibre over A: chi of a torus is 0
+        unions = {d: self.intersect(parts) for d, parts in groups.items()}
+        deltas = sorted(unions)
+        for size in range(2, len(deltas) + 1):
+            for chosen in itertools.combinations(deltas, size):
+                found += self.bifurcation(", ".join(unions[d] for d in chosen), depth + 1)
+        for delta in deltas:
+            family = unions[delta]
+            if delta == 0:
+                found += self.finite_family(family)
+                continue
+            found += self.positive_family(family, delta, groups[delta], depth)
+        return found
+
+    def finite_family(self, gens: str) -> list[str]:
+        """The sets for a family of relative dimension 0: the images of its non-etale points,
+        of its singular points and of its boundary points at infinity."""
+        ramified, singular = self.jacobian_sets(gens, 0)
+        return [self.image(ramified)[0], self.image(singular)[0], *self.escape(gens)]
+
+    def positive_family(
+        self, gens: str, delta: int, components: Sequence[str], depth: int
+    ) -> list[str]:
+        """The sets for a family of relative dimension delta >= 1: those of its intersection
+        with V(u), and those of the family of critical points of the master function."""
+        ramified, singular = self.jacobian_sets(gens, delta)
+        bad = self.intersect([ramified, singular])
+        coefficients = [self.rng.randint(1, 97) for _ in range(64)]
+        radical = self.run(
+            f'ideal SG = radical(ideal({bad})); SG = std(SG);\nprint("RAD " + string(SG));\n'
+        )
+        bad = self.line(radical, "RAD")
+        image, image_dim = self.image(bad)
+        modulo = gens
+        if image_dim < self.ka:
+            # The bad points lie over a proper closed subset of A: u can be taken in t alone, so
+            # that it is constant on the fibres and the master function is z^nu.
+            bad, modulo = image, self.ia
+        out = self.run(
+            f"ideal SG = {bad}; ideal SZ = std(ideal({modulo}));\n"
+            f"intvec cf = {','.join(map(str, coefficients))};\n"
+            "poly u = 0; int i;\n"
+            "for (i = 1; i <= ncols(SG); i++) { if (reduce(SG[i], SZ) != 0) {"
+            " u = u + cf[(i - 1) % 64 + 1] * reduce(SG[i], SZ); } }\n"
+            'print("U " + string(u));\n'
+        )
+        u = self.line(out, "U")
+        if u == "0":
+            raise _undecided(
+                "the singular and non-submersive locus of a fibre contains a component"
+            )
+        for part in components:
+            checked = self.run(
+                f"ideal P = std(ideal({part})); poly u = {u};\n"
+                'print("RED " + string(reduce(u, P) == 0));\n'
+            )
+            if self.line(checked, "RED") == "1":
+                raise _undecided(
+                    "the hypersurface through the singular points contains a component"
+                )
+        found = self.bifurcation(f"{gens}, {u}", depth + 1)
+        for _ in range(_MASTER_DRAWS):
+            sets = self.critical_sets(gens, u, delta)
+            if sets is not None:
+                return found + sets
+        raise _undecided(
+            f"the critical points of the master function are not a reduced finite family over "
+            f"the member in {_MASTER_DRAWS} draws"
+        )
+
+    def critical_sets(self, gens: str, u: str, delta: int) -> list[str] | None:
+        """The sets of the family of critical points on the fibres of z^nu' u^nu_0 of a fibre of
+        relative dimension delta cut by V(u), for a random nu; None if the family is not of
+        relative dimension 0 over A or its top part is not reduced, so that nu must be drawn
+        again."""
+        nu = [self.rng.randint(1, 97) for _ in range(self.e + 1)]
+        n = len(self.z)
+        out = self.run(
+            f"ideal Z = sat(ideal({gens}), ideal({self.allprod}));\npoly u = {u};\n"
+            f"int r = ncols(Z); matrix M[r + 1][{n}]; int a; int b;\n"
+            f"for (a = 1; a <= r; a++) {{ for (b = 1; b <= {n}; b++) {{"
+            f" M[a, b] = var({self.k} + b) * diff(Z[a], var({self.k} + b)); }} }}\n"
+            f"intvec nu = {','.join(map(str, nu))};\n"
+            f"for (b = 1; b <= {n}; b++) {{ M[r + 1, b] = nu[b] * u +"
+            f" nu[{n} + 1] * var({self.k} + b) * diff(u, var({self.k} + b)); }}\n"
+            f"ideal C = sat(Z + minor(M, {self.e - delta + 1}), ideal(u * {self.allprod}));\n"
+            'C = std(C); print("CRIT " + string(dim(C)) + " ; " + string(C));\n'
+            f"ideal CU = sat(C + ideal(u), ideal({self.allprod}));\n"
+            'print("CU " + string(CU));\n'
+            # The part of dimension dim A is the relative-dimension-0 family: it must be reduced,
+            # or the Jacobian loci below fill one of its components.
+            "list EQ = equidim(C); ideal T = 1; int j;\n"
+            f"for (j = 1; j <= size(EQ); j++) {{ if (dim(std(EQ[j])) == {self.ka}) {{"
+            " T = EQ[j]; } }\n"
+            "ideal RT = radical(T); ideal ST = std(T); int red = 1;\n"
+            "for (j = 1; j <= ncols(RT); j++) { if (reduce(RT[j], ST) != 0) { red = 0; } }\n"
+            'print("REDUCED " + string(red));\n'
+        )
+        critical = re.search(r"^CRIT (-?\d+) ; (.*)$", out, re.MULTILINE)
+        if critical is None:
+            raise _undecided(f"Singular printed {out.strip()[:100]!r} instead of the critical set")
+        if int(critical.group(1)) < 0:
+            return []
+        if self.line(out, "REDUCED") != "1":
+            return None
+        found: list[str] = []
+        at_infinity = self.line(out, "CU")
+        if at_infinity not in ("1", "_[1]=1"):
+            image, image_dim = self.image(at_infinity)
+            if image_dim >= 0:
+                found.append(image)
+        small, groups, vertical = self.classify(critical.group(2).strip(), equidimensional=True)
+        found += small
+        if vertical or any(d > 0 for d in groups):
+            return None
+        if 0 in groups:
+            family = self.intersect(groups[0])
+            found += self.finite_family(family)
+        return found
+
+
+def _fibre_candidates(
+    fibres: Mapping[int, _OrbitStrata],
+    k: int,
+    ideal: str,
+    dimension: int,
+    *,
+    label: str,
+    seed: int,
+    singular: str,
+    timeout: float,
+) -> list[str]:
+    """Closed subsets of a member A of a face that contain every point where beta can jump
+    because the Euler characteristic of a fibre of the subdivision jumps.
+
+    ``fibres`` are the strata of the charts of the orbits of the subdivision with a fibre of
+    dimension e >= 1, which have the coordinates t_1, ..., t_k of the orbit of the face and e
+    coordinates of the fibre, by the index of the orbit; ``ideal`` and ``dimension`` are the
+    generators and the dimension of A. beta at a point q of A is the sum over the orbits and the
+    pieces of the orbit's chart of the value on the piece times the Euler characteristic of the
+    piece cut with the fibre over q (:class:`_OrbitStrata`), so a jump of beta along A is a jump
+    of the Euler characteristic of the fibre of one closed set of the pieces, those with a value
+    other than 0, cut with the closed sets removed from them. For each such set
+    :meth:`_Fibre.bifurcation` gives a closed set of A, and the singular locus of A is added.
+
+    The sets depend on random choices (the hypersurface V(u) and the exponents nu of the master
+    function), and each draw contains the jump set. The result is the intersection of two
+    independent draws, which drops the points that depend on the draw.
+
+    Raises
+    ------
+    ComputationError
+        Starting with "undecided: ", if a piece of an orbit's chart is undecided, a critical
+        locus is not reduced or not finite in several draws, or a Singular run fails.
+    """
+    draws: list[dict[str, int]] = []
+    for draw in (0, 1):
+        rng = random.Random(f"{seed}:{label}:fibre:{draw}")
+        found: list[str] = []
+        base = _Fibre(k, 0, ideal, dimension, rng, singular, timeout)
+        out = base.run(
+            f"ideal A = std(ideal({ideal}));\n"
+            f"ideal SA = sat(A + minor(jacob(A), {k - dimension}), ideal({base.tprod}));\n"
+            'print("SA " + string(dim(std(SA))) + " ; " + string(SA));\n'
+        )
+        sing = re.search(r"^SA (-?\d+) ; (.*)$", out, re.MULTILINE)
+        if sing is not None and int(sing.group(1)) >= 0 and dimension < k:
+            found.append(sing.group(2).strip())
+        for index in sorted(fibres):
+            orbit = fibres[index]
+            family = _Fibre(k, orbit.extra, ideal, dimension, rng, singular, timeout)
+            for piece in orbit.strata:
+                if piece.mu_t is None:
+                    raise _undecided(f"a piece of an orbit's chart is undecided: {piece.reason}")
+                if piece.mu_t == 0:
+                    continue
+                closure = [_singular_text(g) for g in piece.generators]
+                removed = [[_singular_text(g) for g in r] for r in piece.removed]
+                for size in range(len(removed) + 1):
+                    for chosen in itertools.combinations(removed, size):
+                        gens = ", ".join([*closure, *itertools.chain.from_iterable(chosen)])
+                        found += family.bifurcation(gens)
+        # the components, over Q, of the sets inside A, of dimension below A
+        parts: dict[str, int] = {}
+        for text in found:
+            for comp in base.components(f"{text}, {ideal}"):
+                if comp[1] < dimension:
+                    parts[comp[0]] = comp[1]
+        draws.append(parts)
+    kept: dict[str, int] = {}
+    base = _Fibre(k, 0, ideal, dimension, random.Random(0), singular, timeout)
+    for first in draws[0]:
+        for second in draws[1]:
+            if first == second:
+                kept[first] = draws[0][first]
+                continue
+            for text, dim in base.components(f"{first}, {second}"):
+                if 0 <= dim < dimension:
+                    kept.setdefault(text, dim)
+    return list(kept)
+
+
+def _singular_text(expression: sp.Expr) -> str:
+    """The polynomial as text for Singular."""
+    return str(sp.expand(expression)).replace("**", "^")
 
 
 class _Cover:
@@ -1398,6 +1815,7 @@ class _Cover:
         self.sections = [(c.normal_dimension, c.local_equation(coefficients)) for c in self.charts]
         self.orbits: list[tuple[OrbitChart, dict[tuple[int, ...], Fraction]]] = []
         self.strata: dict[int, _OrbitStrata] = {}
+        self.k = self.charts[0].torus_dimension
         for rays in orbit_cones(data, pieces):
             if not rays:
                 continue
@@ -1405,6 +1823,31 @@ class _Cover:
             rest = tuple(u for u in chart.rays if u not in rays)
             orbit = OrbitChart(chart.face, rays, (*chart.torus_basis, *rest), chart.vertex)
             self.orbits.append((orbit, orbit.local_equation(coefficients)))
+
+    def fibre(self, index: int, *, seed: int, timeout: float, singular: str) -> _OrbitStrata:
+        """The strata of the chart of the orbit of that index, whose fibre over the orbit of the
+        face has dimension at least 1, built once."""
+        if index not in self.strata:
+            orbit, local = self.orbits[index]
+            self.strata[index] = _OrbitStrata(
+                local,
+                self.k,
+                orbit.torus_dimension - self.k,
+                orbit.normal_dimension,
+                seed=seed,
+                timeout=timeout,
+                singular=singular,
+                salt=f":{orbit.rays}",
+            )
+        return self.strata[index]
+
+    def fibres(self, *, seed: int, timeout: float, singular: str) -> dict[int, _OrbitStrata]:
+        """The strata of every orbit whose fibre has dimension at least 1, by orbit index."""
+        return {
+            index: self.fibre(index, seed=seed, timeout=timeout, singular=singular)
+            for index, (orbit, _) in enumerate(self.orbits)
+            if orbit.torus_dimension > self.k
+        }
 
 
 class _OrbitStrata:
@@ -1539,19 +1982,9 @@ def _pushed_forward_beta(
             if result.prime is not None:
                 primes.append(result.prime)
             continue
-        if index not in cover.strata:
-            cover.strata[index] = _OrbitStrata(
-                local,
-                k,
-                extra,
-                r,
-                seed=seed,
-                timeout=timeout,
-                singular=singular,
-                salt=f":{orbit.rays}",
-            )
-        total += cover.strata[index].integral(point)
-        primes += cover.strata[index].primes
+        fibre = cover.fibre(index, seed=seed, timeout=timeout, singular=singular)
+        total += fibre.integral(point)
+        primes += fibre.primes
     return total, primes
 
 
@@ -1679,7 +2112,7 @@ def _analyse(
         failures += face.failures
         for member in face.members:
             primes.update(member.primes)
-    complete = not failures and not subdivided and all(s.reason is None for s in strata)
+    complete = not failures and all(s.reason is None for s in strata)
     return StrataAnalysis(
         points=data.points,
         strata=tuple(strata),
@@ -1784,6 +2217,12 @@ def _non_smooth(
             sign * beta, beta, "subdivision", (), min(primes, default=None), None
         )
 
+    try:
+        fibres = first.fibres(seed=seed, timeout=timeout, singular=singular)
+    except ComputationError as exc:
+        if not str(exc).startswith("undecided: "):
+            raise
+        return undecided(str(exc)[len("undecided: ") :])
     face = _Face(
         key=key,
         chart=first.charts[0],
@@ -1795,6 +2234,7 @@ def _non_smooth(
         timeout=timeout,
         singular=singular,
         method="subdivision",
+        fibres=fibres,
     )
     try:
         face.closure()
@@ -1803,7 +2243,12 @@ def _non_smooth(
         if not str(exc).startswith("undecided: "):
             raise
         return undecided(str(exc)[len("undecided: ") :])
-    return pieces, [], True, {p for member in face.members for p in member.primes}
+    # The condition must also hold for the members of the charts of the orbits with a fibre.
+    failures = list(face.failures)
+    for cover_ in covers.values():
+        for orbit in cover_.strata.values():
+            failures += [dataclasses.replace(f, face=key) for f in orbit.face.failures]
+    return pieces, failures, True, {p for member in face.members for p in member.primes}
 
 
 # Whether a face with a simplicial non-smooth cone goes through the finite quotient chart; the
@@ -2316,7 +2761,7 @@ def _stratum_sum(
             + (
                 f"{len(analysis.failures)} condition(s) fail"
                 if analysis.failures
-                else "a face was computed through a subdivision"
+                else "a piece is undecided"
             )
         )
     if transverse is False:

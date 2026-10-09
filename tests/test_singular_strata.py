@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import random
 from collections.abc import Callable
 from fractions import Fraction
 from typing import Any
@@ -783,3 +784,15 @@ def test_stratum_is_frozen() -> None:
     s = Stratum((0,), 0, (), 1, (), None, None, None, "x")
     with pytest.raises(dataclasses.FrozenInstanceError):
         s.reason = "y"  # type: ignore[misc]
+
+
+@requires_singular
+def test_critical_sets_ask_for_another_draw_when_the_top_part_is_not_reduced() -> None:
+    """The family (t2 - 1)^2 = 0 over the line has a double point in every fibre, so its
+    critical locus is not reduced and the exponent must be drawn again (None); the reduced
+    family t2 = 1 gives a list."""
+    singular = _singular_binary()
+    assert singular is not None
+    fibre = strata_module._Fibre(1, 1, "0", 1, random.Random(0), singular, 120)
+    assert fibre.critical_sets("(t2 - 1)^2", "t2", 0) is None
+    assert isinstance(fibre.critical_sets("t2 - 1", "t2", 0), list)

@@ -3001,9 +3001,22 @@ is constant, with its value on each. The pieces come from prime components over 
 refined level by level at the loci where the Euler characteristic of the Milnor fibre can jump
 along a piece, and $\mu^T$ is computed at two points of each, which must agree. The Milnor fibre
 comes from the Le numbers of $g$ restricted to the coordinate subspaces $y_I = 0$ (Massey 2014,
-Thm 2.23 and Thm 4.1, for the cells attached to the fibre), with Singular over $\mathbb{F}_p$. A face whose normal cone is not
-smooth is computed through a smooth subdivision of the cone, and the nearby cycles are pushed
-forward to the orbit (Dimca 2004, Prop. 4.2.11).
+Thm 2.23 and Thm 4.1, for the cells attached to the fibre), with Singular over $\mathbb{F}_p$.
+
+A face whose normal cone is not smooth is computed in one of two ways. If the cone is simplicial,
+with primitive rays spanning a sublattice of index $m$ in its saturation, the toric chart is the
+quotient of a smooth chart by a group of order $m$ that acts freely on the torus and trivially on
+the orbit. $G$ lifts to that chart, the nearby cycles commute with the finite map (Dimca 2004,
+Prop. 4.2.11), and $eta$ of $G$ at a point of the orbit is $eta$ of the lift at the point over
+it, divided by $m$; the recipe then runs on the lift as for a smooth face. If the cone is not
+simplicial it is subdivided into smooth cones and the nearby cycles are pushed forward to the
+orbit in the same way. Along a member of the face, $eta$ can then jump where the Euler
+characteristic of a fibre of the subdivision jumps, and the candidates for those jumps are the
+images of the singular, ramified and escaping points of the fibres, with, for fibres of positive
+dimension, the critical points of a random master function on the fibres, whose number is the
+Euler characteristic of a smooth very affine fibre up to sign (Huh 2013, Thm 1; Telen and
+Wiesmann 2024, p. 19, for the use of critical points in a family). Two independent random draws
+are intersected.
 
 | Attribute of `Stratum` | Description |
 |------------------------|-------------|
@@ -3012,17 +3025,42 @@ forward to the orbit (Dimca 2004, Prop. 4.2.11).
 | `removed` | Generators of the smaller closed sets cut out of the closure |
 | `mu_t` | $\mu^T$ on the piece, or None |
 | `euler` | $\chi(S \setminus V(H))$ in the chart torus, filled in by the stratum sum for pieces with $\mu^T \ne 0$; else None |
-| `chart`, `method` | The chart of the face, and `"smooth chart"` or `"subdivision"` |
+| `chart`, `method` | The chart of the face, and `"smooth chart"`, `"quotient chart"` (simplicial cone that is not smooth) or `"subdivision"` (cone that is not simplicial) |
 | `reason` | Why the piece is undecided, or None |
 
-`StrataAnalysis.complete` is True when every piece is decided, every chart is smooth and a sufficient
-criterion holds for every piece of positive dimension. The criterion is sufficient for the
-candidate loci to contain every locus where the Euler characteristic of the Milnor fibre jumps
-along a piece; it is stated in the docstring of `StrataAnalysis`. The failures it finds are listed in `failures`, and the faces computed through a
-subdivision in `subdivided`. On such a face the pieces of positive dimension are left undecided
-(they have a `reason`) and only isolated points carry a value, because the loci where the fibre
-integral changes inside the exceptional fibre are not located yet. A piece with fewer than two
-rational points is computed at points over a number field; on a subdivided face it is undecided.
+`StrataAnalysis.complete` is True when every piece is decided and a sufficient criterion holds for
+every piece of positive dimension, in every smooth chart in which the candidates are computed (the
+chart of the face, the lift of a simplicial cone, the corner charts of a subdivision, and the
+charts of its orbits with a fibre). The criterion is sufficient for the candidate loci to contain
+every locus where the Euler characteristic of the Milnor fibre jumps along a piece; it is stated
+in the docstring of `StrataAnalysis`. The failures it finds are listed in `failures`, and the
+faces computed through a subdivision in `subdivided`, which records the method and not a gap. On
+large supports `complete` is mostly False because a Singular run passes its time limit or a member
+has fewer than two points, not because the condition fails; the `reason` of the piece says which. A piece with fewer than two rational points
+is computed at points over a number field; on a face with a cone that is not simplicial, where
+the points are rational only, it is undecided. Everything undecided carries a `reason`.
+
+```python
+import sympy as sp
+
+from feynkit.polytope import polytope_data
+from feynkit.strata import singular_strata_from_polynomial
+
+x, y, z, w = sp.symbols("x y z w")
+g = sp.expand((1 + x + y) ** 2 + z * (1 + x * w + w**2))
+points = polytope_data(sorted(sp.Poly(g, x, y, z, w).monoms())).points
+face = [i for i, p in enumerate(points) if p[2] == p[3] == 0]
+a = singular_strata_from_polynomial(g, [x, y, z, w], faces=[face])
+print(a.complete, sorted((s.dimension, s.mu_t, s.method) for s in a.strata))
+```
+
+The face is the one of the monomials free of $z$ and $w$, the polygon of $(1 + x + y)^2$, whose
+normal cone is spanned by two rays of multiplicity 2. The line $1 + x + y = 0$ is singular, and
+$\mu^T$ jumps on it where the roots of $1 + xw + w^2$ meet, at $x = \pm 2$. It prints
+
+```
+True [(0, -1, 'quotient chart'), (0, -1, 'quotient chart'), (1, -2, 'quotient chart')]
+```
 
 ### The stratum sum
 

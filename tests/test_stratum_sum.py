@@ -369,9 +369,11 @@ GUIDE = Path(__file__).resolve().parents[1] / "docs" / "guide.md"
 def test_guide_examples_print_what_the_guide_says(capsys: pytest.CaptureFixture[str]) -> None:
     section = GUIDE.read_text(encoding="utf-8").split("\n## Strata and the stratum sum\n", 1)[1]
     section = section.split("\n## ", 1)[0]
-    first, second = re.findall(r"```python\n(.*?)```", section, re.DOTALL)
-    first_printed = section.split("prints\n\n```\n", 1)[1].split("```", 1)[0]
+    strata, first, second = re.findall(r"```python\n(.*?)```", section, re.DOTALL)
+    strata_printed, first_printed = re.findall(r"prints\n\n```\n(.*?)```", section, re.DOTALL)
     second_printed = section.split("prints `", 1)[1].split("`", 1)[0]
+    exec(compile(strata, "docs/guide.md", "exec"), {})
+    assert capsys.readouterr().out == strata_printed
     exec(compile(first, "docs/guide.md", "exec"), {})
     assert capsys.readouterr().out == first_printed
     exec(compile(second, "docs/guide.md", "exec"), {})

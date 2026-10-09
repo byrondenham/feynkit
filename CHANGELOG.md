@@ -230,9 +230,19 @@
   `singular_strata(fi, point)` and `singular_strata_from_polynomial` cut the singular locus of the
   polynomial of every face of the Newton polytope, in the orbit of the face, into locally closed
   pieces on which the torus-cut Milnor number mu^T is constant, with its value on each, and say in
-  `complete` whether a sufficient criterion for the pieces to be all of them holds. Faces whose normal
-  cone is not smooth are computed through a smooth subdivision of the cone. `feynkit.toric` gives the
-  normal cones, orbit charts and smooth subdivisions, `feynkit.milnor` the Le numbers and the reduced
+  `complete` whether a sufficient criterion for the pieces to be all of them holds. A face whose normal
+  cone is simplicial but not smooth is computed in the chart of the finite quotient: the polynomial
+  is lifted to a smooth chart that covers the toric chart with m sheets, m the multiplicity of the
+  cone, and the torus-cut Milnor number of the lift is divided by m (Dimca, Sheaves in Topology,
+  Springer 2004, Prop. 4.2.11, p. 109); `Stratum.method` is `"quotient chart"` and `complete` can be
+  True there. A face whose cone is not simplicial is computed through a smooth subdivision of the
+  cone, with the jumps of the Euler characteristic of the fibres of the subdivision located by the
+  singular, ramified and escaping points of the fibres and by the critical points of a random
+  master function on them (Huh, Compos. Math. 149 (2013) 1245-1266, Thm 1, p. 2; Telen and
+  Wiesmann, arXiv:2407.18176, p. 19), and `complete` can be True there too, under the same
+  condition on the polar varieties, which is now also checked in the corner charts and the charts
+  of the orbits of the subdivision. `feynkit.toric` gives the normal cones, orbit charts, the
+  chart of the finite quotient (`quotient_chart`) and smooth subdivisions, `feynkit.milnor` the Le numbers and the reduced
   Euler characteristic of the Milnor fibre of a hypersurface germ, and the torus-cut Milnor number at
   a point, and `torus_euler_characteristic` the Euler characteristic of a subvariety of the torus
   with a hypersurface removed.

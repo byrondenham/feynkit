@@ -5,7 +5,8 @@ face polynomial.
 :func:`singular_strata` and :func:`singular_strata_from_polynomial` cut the singular locus of
 the polynomial on the orbit of every face of the Newton polytope into locally closed pieces on
 which the torus-cut Milnor number is constant; see :class:`StrataAnalysis`. Faces whose
-normal cone is not smooth are handled through a smooth subdivision of the cone.
+normal cone is not smooth are handled in the chart of a finite quotient when the cone is
+simplicial, and otherwise through a smooth subdivision of the cone.
 :func:`stratum_sum` and :func:`stratum_sum_from_polynomial` add the Euler characteristics of the
 pieces, cut with a generic hypersurface, weigh them by mu^T and compare the sum with the drop of
 the number of critical points below the volume of the Newton polytope; see :class:`StratumSum`.
@@ -642,12 +643,12 @@ class Stratum:
         Why the piece is undecided, or None. When set, ``mu_t`` is None.
     method
         "smooth chart" if the normal cone of the face is smooth and mu^T comes from the chart
-        of the face, "subdivision" if it is not and mu^T is the sum over the orbits of a
-        smooth subdivision of the cone, pushed forward to the orbit of the face; None where the
-        face is undecided before either is chosen. On a subdivided face only the pieces of
-        dimension 0 can be decided: the candidates for the jumps of beta come from the corner
-        charts of the subdivision only, and jumps inside the exceptional fibre are not yet
-        located, so every piece of positive dimension carries a reason.
+        of the face; "quotient chart" if the cone is simplicial but not smooth and mu^T is the
+        value of the lifted polynomial in the smooth chart of the finite quotient, divided by
+        the multiplicity of the cone (see :class:`StrataAnalysis`); "subdivision" if the cone is
+        not simplicial and mu^T is the sum over the orbits of a smooth subdivision of the cone,
+        pushed forward to the orbit of the face; None where the face is undecided before any is
+        chosen.
     """
 
     face: tuple[int, ...]
@@ -714,8 +715,8 @@ class StrataAnalysis:
     condition below fails.
 
     ``complete`` is True exactly when every member of positive dimension satisfies the
-    following condition for every subset I of the normal coordinates, every chart used is
-    smooth, and no piece is undecided. Let Crit(f_I) be the critical locus of f_I in the
+    following condition for every subset I of the normal coordinates, in every chart in which
+    the candidates are computed, and no piece is undecided. Let Crit(f_I) be the critical locus of f_I in the
     torus. The member A, of dimension k, satisfies it for I when
     A is not inside Crit(f_I); or A is an irreducible component of Crit(f_I); or every
     irreducible component of Crit(f_I) through A is smooth at the generic point of A and
@@ -729,6 +730,39 @@ class StrataAnalysis:
     and Le cycles, arXiv:1410.3312, Thm 2.23, p. 14, and Thm 4.1, p. 22, on the Milnor fibre
     as a complex with cells attached in numbers given by the Le numbers). It is a criterion for
     generic flags over Q, applied with one random flag per pair.
+
+    If the cone is simplicial, with primitive rays of multiplicity m, the toric variety of the
+    face is the quotient of a smooth chart C^r x (C^*)^(d-r) by a group of order m, which acts
+    freely on the torus and trivially on the orbit of the face (:func:`~feynkit.toric.
+    quotient_chart`). The lift of G to that chart has the same face polynomial on the same
+    orbit, and nearby cycles commute with the finite map (A. Dimca, Sheaves in Topology,
+    Springer 2004, Prop. 4.2.11, p. 109), so beta of G at a point of the orbit is beta of the
+    lift at the point over it, divided by m: the Milnor fibre of the lift, cut by the torus,
+    covers that of G with m sheets. The members, the candidates and the condition are those of
+    the lift in its one smooth chart, as for a smooth face.
+
+    If the cone is not simplicial it is subdivided into smooth cones, and beta at a point of
+    the orbit is the sum, over the orbits of the subdivision above it, of the integral over the
+    fibre of beta in the chart of the orbit (the same Prop. 4.2.11). Along a member A the
+    candidates for the jumps of beta are those of the corner charts of the subdivision, for
+    which the condition above is checked for A in every chart, together with the closed sets
+    of A outside which the Euler characteristic of each fibre of a closed set of the orbit
+    charts is constant. Those sets are the images in A of the singular points, the points
+    where the projection is not etale and the boundary points of the relative-dimension 0
+    parts, and, for a part of larger relative dimension, of the same for its intersection with
+    a random hypersurface V(u) through its singular points and for the critical points on the
+    fibres of a random master function z^nu u^nu_0, whose number is the Euler characteristic
+    of a smooth very affine fibre up to sign (J. Huh, "The maximum likelihood degree of a very
+    affine variety", Compos. Math. 149 (2013) 1245-1266, Thm 1, p. 2; for the use of the
+    critical points of a potential on the fibres of a family, S. Telen and M. Wiesmann, "Euler
+    stratifications of hypersurface families", arXiv:2407.18176 (2024), p. 19, and Thm 5.1,
+    p. 16, for the family of all coefficients on a fixed support). The Euler characteristic of the fibres of a morphism is constructible
+    (Dimca 2004, Prop. 4.1.31, p. 98). The hypersurface and the exponents are drawn twice, with
+    independent seeds, and only the intersection of the two sets is kept; each draw is checked
+    to give a critical locus that is reduced and finite over A, and is drawn again if not. The
+    condition above must also hold for the members of the charts of the orbits, which are
+    checked and listed in ``failures``. ``complete`` is a statement under these conditions
+    and for generic random choices, as for a smooth face.
 
     Attributes
     ----------
@@ -747,10 +781,14 @@ class StrataAnalysis:
         The members and subsets at which the condition fails, and so why ``complete`` is
         False when it is not because a piece is undecided.
     subdivided
-        The faces whose normal cone is not smooth and whose face polynomial is singular in
-        the orbit, which were computed through a smooth subdivision of the cone. For them
-        the candidate set is the union of the candidates of the charts of the pieces, the
-        condition above is not checked, and ``complete`` is False.
+        The faces whose normal cone is not simplicial and whose face polynomial is singular in
+        the orbit, which were computed through a smooth subdivision of the cone. It records the
+        method, not a gap: a face in it can be fully decided.
+
+    ``complete`` is False when a piece is undecided or the condition fails. On the examples
+    with large supports the cause is mostly the time limit of a Singular run (a decomposition,
+    or the points of a member) or a member with fewer than two points outside the smaller
+    members, and ``failures`` is empty; this is a limit of the computation, not of the method.
     """
 
     points: tuple[tuple[int, ...], ...]
@@ -1076,10 +1114,11 @@ class _Face:
     def candidates(self, index: int) -> list[_Comp]:
         """The components of the jump candidates of the member.
 
-        The union runs over the sections of the face. On a subdivided face these are the corner
-        charts of the subdivision only: jumps of the fibre integral that come from inside the
-        exceptional fibre are not located, and :meth:`strata` marks the positive-dimensional
-        pieces undecided for that reason.
+        The union runs over the sections of the face, the corner charts of a subdivision, with
+        the condition checked for the member in each. On a subdivided face the closed sets of
+        :func:`_fibre_candidates` are added, which locate the jumps of the fibre integral that
+        come from inside the exceptional fibre; if they cannot be computed the member is
+        undecided, with the reason.
         """
         member = self.members[index]
         comp = member.comp
@@ -1410,11 +1449,11 @@ class _Fibre:
 
     Counting the critical points of a logarithmic potential in a family to find where the Euler
     characteristic of the fibre jumps is the device of S. Telen and M. Wiesmann ("Euler
-    stratifications of hypersurface families", arXiv:2407.18176 (2024), Thm 5.1, p. 16, and
-    Prop. 5.8 and Thm 5.7, p. 19). The Euler characteristic of the fibres of a morphism is a
-    constructible function of the base (A. Dimca, Sheaves in Topology, Springer 2004,
-    Prop. 4.1.31, p. 98), so it is constant off a proper closed set. All sets are computed over
-    Q by Singular.
+    stratifications of hypersurface families", arXiv:2407.18176 (2024), p. 19, and Thm 5.1,
+    p. 16, for all coefficients on a fixed support). The Euler characteristic of the fibres of
+    a morphism is a constructible function of the base (A. Dimca, Sheaves in Topology, Springer
+    2004, Prop. 4.1.31, p. 98), so it is constant off a proper closed set. All sets are
+    computed over Q by Singular.
     """
 
     def __init__(
@@ -2140,12 +2179,13 @@ def _non_smooth(
 
     No pieces if the face polynomial has no singular point in its orbit. If the cone is
     simplicial the face goes through the finite quotient chart (:func:`_quotient`), with no
-    subdivision. Otherwise the cone is subdivided into smooth cones (``smooth_subdivision`` with a time limit, undecided past it),
-    the members come from the candidates of the charts of all the pieces, and beta at a point of
-    a member is the push-forward sum of :func:`_pushed_forward_beta`, with the subdivision of
-    seed ``seed + n`` for the n-th point, so that the two points of a member also compare two
-    subdivisions. ``complete`` is not claimed on such a face. The candidates come from the corner
-    charts only, so every piece of positive dimension is undecided and only points carry a value.
+    subdivision. Otherwise the cone is subdivided into smooth cones (``smooth_subdivision`` with
+    a time limit, undecided past it), the members come from the candidates of the corner charts
+    of all the pieces and of the fibres of the orbits above the face (:func:`_fibre_candidates`),
+    and beta at a point of a member is the push-forward sum of :func:`_pushed_forward_beta`, with
+    the subdivision of seed ``seed + n`` for the n-th point, so that the two points of a member
+    also compare two subdivisions. The failures of the condition in the charts of the orbits
+    are returned with those of the corner charts.
     """
     coordinates = lattice_coordinates(list(exps))
     d = len(coordinates[0])
@@ -2353,24 +2393,28 @@ def singular_strata_from_polynomial(
     points with coordinates in a number field. The decompositions are exact, over Q, by
     Singular; a member with fewer than two points outside the smaller members is undecided.
 
-    Where the cone is not smooth and the polynomial is singular in the orbit, the cone is
+    Where the cone is simplicial but not smooth and the polynomial is singular in the orbit, the
+    face is computed in the chart of the finite quotient: the polynomial is lifted to a smooth
+    chart that covers the toric chart with m sheets, m the multiplicity of the cone, and beta at
+    a point of the orbit is beta of the lift at the point over it, divided by m (A. Dimca,
+    Sheaves in Topology, Springer 2004, Prop. 4.2.11, p. 109). The pieces are
+    ``method="quotient chart"``, and everything else is as for a smooth face.
+
+    Where the cone is not simplicial and the polynomial is singular in the orbit, the cone is
     subdivided into smooth cones (:func:`~feynkit.toric.smooth_subdivision`, within
     ``timeout``; past it the face is undecided). The members come from the candidates of the
-    charts of all the pieces, and beta at a rational point q of a member is the sum, over the
+    charts of all the pieces and of the fibres of the orbits of the subdivision, as described
+    in :class:`StrataAnalysis`, and beta at a rational point q of a member is the sum, over the
     orbits of the subdivision above the orbit of the face, of the integral over the fibre of
     q of beta in the smooth chart of the orbit: the fibre is a torus, cut into the pieces
     on which beta is constant by the same construction in the chart of the orbit, and
     integrated by the Euler characteristic of each piece cut with the fibre. This is the
-    push-forward of the nearby cycles (A. Dimca, Sheaves in Topology, Springer 2004,
-    Prop. 4.2.11, p. 109). The two points of a member use the subdivisions of seeds
-    ``seed`` and ``seed + 1``, which must agree; the pieces are then ``method="subdivision"``,
-    listed in :attr:`StrataAnalysis.subdivided`, and ``complete`` is False. A member with
-    fewer than two rational points, or a point over a number field, is undecided there.
-    On a subdivided face the candidate set comes from the corner charts only, and jumps of the
-    fibre integral that come from inside the exceptional fibre are not yet located; every
-    piece of positive dimension is therefore undecided (it has a ``reason``), and only the
-    pieces of dimension 0 carry a value. The same holds if the condition on the polar
-    varieties fails inside an orbit of the subdivision: beta is then undecided.
+    push-forward of the nearby cycles (Dimca 2004, Prop. 4.2.11, p. 109). The two points of a
+    member use the subdivisions of seeds ``seed`` and ``seed + 1``, which must agree; the
+    pieces are then ``method="subdivision"`` and the face is listed in
+    :attr:`StrataAnalysis.subdivided`. A member with fewer than two rational points, or a
+    point over a number field, is undecided there, and so is a member of a chart of an orbit
+    for which the condition on the polar varieties fails.
 
     Parameters
     ----------

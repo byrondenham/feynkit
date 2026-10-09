@@ -55,3 +55,27 @@ authors = "Lee, Pomeransky"
 title = "Critical points and number of master integrals"
 venue = "JHEP 11 (2013) 165"
 doi = "10.1007/JHEP11(2013)165"
+
+[HS13]
+arxiv = "1307.4083"
+version = "v1"
+authors = "Henn, Smirnov"
+title = "Analytic results for two-loop master integrals for Bhabha scattering I"
+venue = "JHEP 11 (2013) 041"
+doi = "10.1007/JHEP11(2013)041"
+
+[GHL18]
+arxiv = "1807.09812"
+version = "v1"
+authors = "Gehrmann, Henn, Lo Presti"
+title = "Pentagon functions for massless planar scattering amplitudes"
+venue = "JHEP 10 (2018) 103"
+doi = "10.1007/JHEP10(2018)103"
+
+[PRZ20]
+arxiv = "2005.04236"
+version = "v3"
+authors = "Parra-Martinez, Ruf, Zeng"
+title = "Extremal black hole scattering at O(G^3): graviton dominance, eikonal exponentiation, and differential equations"
+venue = "JHEP 11 (2020) 023"
+doi = "10.1007/JHEP11(2020)023"

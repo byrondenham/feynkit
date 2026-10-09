@@ -1,0 +1,38 @@
+[family]
+id = "CO2-bhabha-planar-dbox"
+area = "collider"
+kind = "graph"
+status = "G"
+title = "Planar double box of massive Bhabha scattering, four massive lines and three massless rungs"
+tags = ["double-box", "planar", "bhabha", "massive-lines"]
+# The family (1.1) of Henn and Smirnov, Fig. 1(2a): the four horizontal lines 1, 2, 3, 4 are
+# massive (solid, mass m, Eq. (1.1)) and the three vertical lines 5, 6, 7 are massless
+# (dashed). Lines 1 and 3 are the top row and 2 and 4 the bottom row; 5, 6 and 7 are the left,
+# middle and right rungs. The legs are on shell, p_i^2 = m^2. CNickel "123|45|4e|5e|e|e|" is
+# the double box, whose first line is the middle rung; the colours z, a, a, a, a, z, z make
+# that rung and the two outer rungs massless and the four others massive, with one mass a.
+cnickel = "123|45|4e|5e|e|e|:zaaaazz"
+loops = 2
+propagators = 7
+
+# s12 = (p1 + p2)^2, with p1 and p2 on one row, is the t of the source; s23 = (p2 + p3)^2 is
+# its u; and 4 m^2 - s12 - s23 = (p1 + p3)^2 is its s. Here m^2 = 1 and all four legs have
+# p_i^2 = 1.
+[[point]]
+name = "generic"
+values = { "s12" = "-7/3", "s23" = "-5/2", "m_a^2" = "1" }
+on_shell = { "p1^2" = "1", "p2^2" = "1", "p3^2" = "1", "p4^2" = "1" }
+
+[[datum]]
+id = "master-count-family"
+type = "master_count"
+point = "generic"
+value = 23
+scope = "family"
+sector = "n/a"
+symmetries = "not-stated"
+source = "HS13"
+location = "Sec. 3.2, text after Eq. (3.24), arXiv PDF p. 15 (printed p. 14); the basis is Eqs. (3.1) to (3.23), PDF pp. 13-14"
+verified = "image"
+checked = "2026-10-09"
+note = "The vector f of canonical master integrals of the family of Fig. 1(2a) has 23 entries, and the matrix in the differential equation d f = eps dA f is 23 x 23. The paper does not say whether symmetries of the diagram were used in the reduction. The line assignment, four massive and three massless, is read from Fig. 1 and Eq. (1.1), PDF pp. 3-4."

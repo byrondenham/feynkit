@@ -52,6 +52,8 @@ BASELINE = {
     ("FT1-sunrise2-generic", "master-count-equal-mass"): 7,
     ("FT4-kite-equal-mass", "master-count-family"): 13,
     ("CO1-planar-dbox-onshell", "master-count"): 12,
+    ("CO2-bhabha-planar-dbox", "master-count-family"): 64,
+    ("CO3-pentabox-planar", "master-count-family"): 62,
 }
 
 

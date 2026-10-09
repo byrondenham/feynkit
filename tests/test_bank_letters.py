@@ -25,7 +25,7 @@ def landau_families() -> list[str]:
     return [
         i
         for i in bank.list_families()
-        if bank.load(i).kind == "graph" and bank.load(i).data_of("alphabet")
+        if bank.load(i).kind == "graph" and any(d.letters for d in bank.load(i).data_of("alphabet"))
     ]
 
 

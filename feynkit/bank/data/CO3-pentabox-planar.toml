@@ -1,0 +1,86 @@
+[family]
+id = "CO3-pentabox-planar"
+area = "collider"
+kind = "graph"
+status = "H"
+title = "Planar massless penta-box, two loops and five legs"
+tags = ["penta-box", "planar", "massless", "five-point"]
+# The family (3.1) of Gehrmann, Henn and Lo Presti, Fig. 2: eight massless propagators, with
+# the pentagon of lines 1 to 4 and the box of lines 5 to 7, the rung 8 shared. CNickel
+# "123|45|4e|6e|e|6e|e|" is the same graph in feynkit's canonical labelling.
+cnickel = "123|45|4e|6e|e|6e|e|:zzzzzzzz"
+loops = 2
+propagators = 8
+
+# A generic rational point on the five independent invariants of feynkit's labelling of the
+# legs, with all five legs on shell and massless. The labelling of the legs differs from the
+# paper's, so these values are not the paper's v_1 to v_5.
+[[point]]
+name = "generic"
+values = { "s12" = "3", "s23" = "-5/2", "s34" = "7/3", "s123" = "-11/5", "s234" = "13/7" }
+kinematics = "massless_on_shell"
+on_shell = { "p1^2" = "0", "p2^2" = "0", "p3^2" = "0", "p4^2" = "0", "p5^2" = "0" }
+
+[[datum]]
+id = "master-count-family"
+type = "master_count"
+point = "generic"
+value = 61
+scope = "family"
+sector = "n/a"
+symmetries = "not-stated"
+source = "GHL18"
+location = "Sec. 3, text after Fig. 3, arXiv PDF p. 8 (printed p. 7)"
+verified = "image"
+checked = "2026-10-09"
+note = "Integral reduction shows that there are 61 master integrals for the family of Eq. (3.1), whose integrals have a_1, ..., a_8 >= 0 as propagator powers and a_9, a_10, a_11 <= 0 as numerators. The paper does not say whether the symmetries of the legs were used."
+
+[[datum]]
+id = "sectors-with-masters"
+type = "geometry"
+point = "generic"
+value = 46
+scope = "family"
+sector = "n/a"
+symmetries = "n/a"
+source = "GHL18"
+location = "Sec. 3, text after Fig. 3, arXiv PDF p. 8 (printed p. 7)"
+verified = "image"
+checked = "2026-10-09"
+note = "In total one needs 46 distinct sectors: the 8-propagator sector and subsectors with fewer propagators."
+
+[[datum]]
+id = "sectors-up-to-relabelling"
+type = "geometry"
+point = "generic"
+value = 17
+scope = "family"
+sector = "n/a"
+symmetries = "used"
+source = "GHL18"
+location = "Sec. 3, text after Fig. 3, arXiv PDF p. 8 (printed p. 7)"
+verified = "image"
+checked = "2026-10-09"
+note = "Grouping the sectors that are related by relabelling the external legs gives 17 sectors: the factorised integrals of Fig. 3, the four-point functions with one off-shell leg of Fig. 4 and the genuine five-point sectors of Fig. 5."
+
+[[datum]]
+id = "alphabet-planar"
+type = "alphabet"
+point = "generic"
+value = 26
+source = "GHL18"
+location = "Sec. 4, text after Eq. (4.9), arXiv PDF p. 11 (printed p. 10)"
+verified = "image"
+checked = "2026-10-09"
+note = "The planar alphabet is the 26 letters W_1 to W_20 and W_26 to W_31, with W_1+i, W_6+i, W_11+i, W_16+i, W_21+i and W_26+i defined by cyclic symmetry. The one-loop alphabet needs only 21 of them, W_1 to W_5, W_11 to W_20 and W_26 to W_31. The letters are not entered: they are given in the paper's variables v_1 to v_5, which differ from the labelling of the legs here."
+
+[[datum]]
+id = "alphabet-fig2-orientation"
+type = "alphabet"
+point = "generic"
+value = 24
+source = "GHL18"
+location = "Sec. 4, text after Eq. (4.9), arXiv PDF p. 11 (printed p. 10)"
+verified = "image"
+checked = "2026-10-09"
+note = "The planar alphabet covers the penta-box integrals and their subintegrals together with the cyclic rotations of the legs. For the orientation of the penta-box shown in Fig. 2 only 24 of the 26 letters occur; the absent ones are W_8 and W_10."

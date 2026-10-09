@@ -76,8 +76,9 @@ markers = [
 ]
 # A hung test fails after 300 s (the slowest default test takes about 45 s).
 # Slow and examples tests get 1200 s from tests/conftest.py (the slowest takes
-# about 165 s). Signal, not thread, so that the test fails and the suite goes on
-# instead of the xdist worker being killed. Override with --timeout=0.
+# about 240 s with four workers, which is the strata run on sector 350). Signal, not
+# thread, so that the test fails and the suite goes on instead of the xdist worker
+# being killed. Override with --timeout=0.
 timeout = 300
 timeout_method = "signal"
 addopts = [

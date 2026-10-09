@@ -3144,16 +3144,44 @@ gives 4, where the published 2 uses the symmetry between the three lines, so the
 at least 2. A lower bound like this cannot catch a count that is too high, so the test also pins
 feynkit's own count (7 here, 13 for the kite, 12 for the double box) against a baseline: these are
 lower bounds, not reproductions. `tests/bank_support.py` holds the adapter, which fails for a scope
-and family it has no rule for (a single sector, or the top sector of a graph other than the
+and family it has no rule for (a sector of a graph, or the top sector of a graph other than the
 two-loop sunrise) instead of comparing unlike things. The two-loop sunrise is elliptic, so its
 finite-field point counts are not polynomial in $p$ and `torus_count` finds no candidate for it;
 the bank counts critical points with `critical_point_count` instead.
 
+The second group of families has the double box of massive Bhabha scattering (Henn and Smirnov: 23
+masters, with the four massive and three massless lines read from their Fig. 1), the planar
+penta-box (Gehrmann, Henn and Lo Presti: 61 masters, 46 sectors, 17 up to relabelling, 26 letters of
+which 24 occur for the orientation of their Fig. 2), sector 350 of the four-loop on-shell $g-2$
+family (Lee and Pomeransky: 3 masters, 2 with the symmetry $z_3 \leftrightarrow z_6$) and the soft
+one-loop box of post-Minkowskian scattering (Parra-Martinez, Ruf and Zeng: 3 masters against 10 for
+the full box). For the first two, feynkit's $|\chi|$ is 64 and 62, read as lower bounds like the
+other counts that do not say whether symmetries were used (64 against 23, 62 against 61), and
+pinned.
+
+Sector 350 is a polynomial family with no parameters, whose $G$ has a one-dimensional critical
+variety. A count of scope `sector` is converted to the top sector by inclusion and exclusion over
+the subsectors, each the polynomial with some variables set to 0; the converter reproduces the
+published top-sector counts of the sunrise. For sector 350 the converted count is written to a
+report beside the published numbers, with no assertion about how they compare. The strata code is
+run on the sector in a child process with a wall-clock limit. On the first piece of the singular
+locus of $G$, which has dimension 3, the solver does not finish within its limit, so the torus-cut
+Milnor number is undecided, the stratum sum is undecided, and the test skips with that reason; any
+other solver failure fails the test. A test without a solver checks that the printed critical
+points lie on the printed polynomial.
+
+The soft box is exploratory. Its two linear propagators fit `family.py` as functions with no
+quadratic part, given by hand, but the constraints $u_i \cdot q = 0$ are only zero entries of the
+products of a carrier graph, so the family does not know them. A test checks that the family's $G$ is
+the polynomial of the data file, and a report records feynkit's $|\chi|$ beside the two published
+numbers.
+
 The tests are in `tests/test_bank_*.py`. The schema checks and the cheap counts, the sunrise and
 the pair $(|\chi|, \mathrm{vol})$ of the planar double box from Table 1 of Fevola, Mizera and
-Telen, run by default. Counts of the other families, the published letters of the double box
-against the principal Landau determinant, and the Euler characteristics of the chain arrangements
-are marked `slow`. Families whose data is `open` or `disputed` carry the marker `bank_open`: the
+Telen, run by default. Counts of the other families, the strata code on sector 350, the published
+letters of the double box against the principal Landau determinant, and the Euler characteristics
+of the chain arrangements are marked `slow`. Families whose data is `open` or `disputed`, and the
+count of sector 350, carry the marker `bank_open`: the
 test writes a JSON report, to `FEYNKIT_BANK_REPORT_DIR` if that is set, and fails on a crash or a
 malformed result but never on a mismatch. Only a solver that runs past its limit makes a test skip,
 with the time limit as the reason; an undecided count is not a pass. For the chains, the test

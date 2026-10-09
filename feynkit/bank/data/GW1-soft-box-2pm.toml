@@ -1,0 +1,55 @@
+[family]
+id = "GW1-soft-box-2pm"
+area = "gw"
+kind = "polynomial"
+status = "G"
+title = "Soft one-loop box of post-Minkowskian scattering, two linear and two quadratic propagators"
+tags = ["soft-expansion", "linear-propagators", "one-loop", "exploratory"]
+note = "Exploratory entry: it asks whether linear propagators and the constraints u_i.q = 0 fit feynkit's family module. Linear propagators fit: FamilyFunction takes a zero quadratic part, and IntegralFamily accepts the functions when they are given by hand. IntegralFamily.from_integral does not make them, as it builds a quadratic propagator from each edge of a graph, and a soft family has no graph. The constraints are not a delta function of the family. They enter as the entries of the Gram matrix of the three independent external vectors q, u1 and u2, which the family reads from the momentum products of a carrier graph (the four-leg box, whose legs stand for q, u1, u2 and -(q + u1 + u2)). The carrier's own edges, CNickel string and kinematic classes mean nothing for the soft family, and the constraints are not known to the family itself. The four functions are a complete basis (N = L(L+1)/2 + L E = 4 for L = 1 and E = 3), because the constraints fix only products of external vectors. A test checks that the family's G equals the polynomial below, and a report records feynkit's count beside the two published numbers; nothing is asserted about the counts. Not tested: a cut linear propagator, whose delta function is not a denominator at all."
+# The soft box propagators of Parra-Martinez, Ruf and Zeng, Eq. (4.35): rho1 = 2 u1.l,
+# rho2 = -2 u2.l, rho3 = l^2, rho4 = (l - q)^2, with u1^2 = u2^2 = 1, u1.q = u2.q = 0 and
+# y = u1.u2 (Eqs. (4.19), (4.20)). Lee's G = U + F for these four functions, with
+# x1, ..., x4 the parameters of rho1, ..., rho4, Q = -q^2 and the signs of a Minkowski -q^2, is
+# the polynomial below. The linear propagators have no quadratic part (a = 0 in Lee's
+# notation), and the constraints u_i.q = 0 enter as zero entries of the Gram matrix of the
+# independent external vectors q, u1, u2. The polynomial is not printed in the source; it is
+# built from the printed propagators and the printed constraints.
+polynomial = "x3 + x4 + Q*x3*x4 + x1**2 + x2**2 - 2*y*x1*x2"
+variables = ["x1", "x2", "x3", "x4"]
+parameters = ["Q", "y"]
+
+[[point]]
+name = "generic"
+values = { "Q" = "3/2", "y" = "5/3" }
+note = "y > 1 and Q > 0, as in the source."
+
+[[datum]]
+id = "master-count-soft"
+type = "master_count"
+point = "generic"
+value = 3
+scope = "family"
+sector = "n/a"
+symmetries = "not-stated"
+status = "published"
+source = "PRZ20"
+location = "Sec. 4.3.1, Eq. (4.38), arXiv PDF p. 20 (printed p. 18)"
+verified = "image"
+checked = "2026-10-09"
+note = "After the soft expansion, integration by parts reduces all integrals of the box topology to three master integrals, f1 = eps (-q^2) G_{0,0,2,1}, f2 = eps^2 sqrt(-q^2) G_{1,0,1,1} and f3 = eps^2 sqrt(y^2 - 1) (-q^2) G_{1,1,1,1}. The paper does not say whether symmetries were used."
+
+[[datum]]
+id = "master-count-full-box"
+type = "master_count"
+point = "generic"
+value = 10
+scope = "family"
+sector = "n/a"
+symmetries = "not-stated"
+status = "published-via"
+source = "PRZ20"
+location = "Sec. 4.3.1, footnote 9, arXiv PDF p. 20 (printed p. 18)"
+verified = "cite-only"
+gap = "The footnote cites Ref. [20] of the paper, Bern, Cheung, Roiban, Shen, Solon and Zeng, arXiv:1908.01493, for the 10 master integrals of the full box system; that paper was not opened."
+checked = "2026-10-09"
+note = "The footnote reads: in contrast the full box system has 10 master integrals. The full box is the relativistic family with the same external kinematics, before the soft expansion."

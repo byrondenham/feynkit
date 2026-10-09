@@ -193,6 +193,18 @@
   disputed, whose tests report, never fail on a mismatch and fail on a solver crash. `tomli` is now a dependency under
   Python 3.10. See "The benchmark bank" in the guide.
 
+- Four more families in `feynkit.bank`: the planar double box of massive Bhabha scattering (Henn and
+  Smirnov), the planar penta-box (Gehrmann, Henn and Lo Presti), sector 350 of the four-loop g-2
+  family, a polynomial with a non-isolated critical locus (Lee and Pomeransky), and the soft one-loop
+  box of post-Minkowskian scattering (Parra-Martinez, Ruf and Zeng). A polynomial family may have no
+  parameters. The test adapter converts a count of scope `sector` to the top sector by inclusion and
+  exclusion over the subsectors, and the Newton volume it compares with is taken in Z^N. For
+  sector 350 the converted count is written to a report beside the published numbers, and the strata
+  code is undecided on the 3-dimensional first piece of the singular locus, so that test skips with
+  its reason when a solver ran past its limit and fails on any other solver failure. The soft box
+  shows that `family.py` takes linear propagators as functions with no
+  quadratic part, with the constraints u_i . q = 0 entered as products of a carrier graph.
+
 - `stratum_sum(fi, point)` and `stratum_sum_from_polynomial(g, variables, point)` in
   `feynkit.strata` compute the drop of a polynomial G below its volume as a sum over strata. For G
   with a full-dimensional Newton polytope P, they take a polynomial H with random coefficients on the

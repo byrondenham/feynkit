@@ -100,3 +100,25 @@ def test_sector_350_counts_are_reported(reports) -> None:  # noqa: ANN001
         isinstance(row["top_sector"], int) and row["top_sector"] >= 0 for row in rows.values()
     )
     assert 0 <= computed <= volume
+
+
+@pytest.mark.bank_open
+def test_soft_box_counts_are_reported(reports) -> None:  # noqa: ANN001
+    # Exploratory: |chi| of the soft box polynomial against the published 3 of the soft family
+    # and the published 10 of the full box. Nothing is asserted about the numbers, only that
+    # the count is a sane one. Which convention each published number uses is not settled.
+    family = bank.load("GW1-soft-box-2pm")
+    rows = []
+    for point in family.points:
+        rows.append(
+            {
+                "point": point.name,
+                "euler_characteristic": count_at(family, point.name),
+                "newton_volume": newton_volume(family, point.name),
+            }
+        )
+    published = {d.id: list(d.numbers) for d in family.data_of("master_count")}
+    path = write_report(reports, "GW1-soft-box-2pm", {"published": published, "rows": rows})
+    assert path.is_file()
+    for row in rows:
+        assert 0 <= row["euler_characteristic"] <= row["newton_volume"], row

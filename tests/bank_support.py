@@ -7,14 +7,16 @@ import json
 import os
 import subprocess
 from collections.abc import Sequence
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
 import sympy as sp
 
-from feynkit import bank
+from feynkit import FeynmanIntegral, bank
 from feynkit.bank import BankFamily, Datum
 from feynkit.core.exceptions import ComputationError
+from feynkit.family import FamilyFunction, IntegralFamily, momentum_routing
 from feynkit.landau import _singular_binary
 from feynkit.point_count import critical_point_count
 from feynkit.polytope import polytope_data
@@ -160,3 +162,44 @@ def graph_data(types: tuple[str, ...], statuses: tuple[str, ...]) -> list[tuple[
         for datum in bank.load(family_id).data
         if datum.type in types and datum.status in statuses
     ]
+
+
+def soft_box_family(q_squared: sp.Expr, y: sp.Expr) -> IntegralFamily:
+    """The soft one-loop box of Parra-Martinez, Ruf and Zeng (arXiv:2005.04236, Eq. (4.35)).
+
+    The functions are rho1 = 2 u1.l, rho2 = -2 u2.l, rho3 = l^2 and rho4 = (l - q)^2 in
+    feynkit's sign (-q^2), with u1^2 = u2^2 = 1, u1.u2 = y and u1.q = u2.q = 0 (Eqs. (4.19),
+    (4.20)). A family is built on the graph of the box, which only carries the four
+    propagators and the products of its three independent external vectors, taken here to be
+    q, u1 and u2, so that p1 = q, p2 = u1, p3 = u2 and p4 = -(q + u1 + u2). The two linear
+    propagators have no quadratic part, and the constraints are zero entries of the products.
+    """
+    zero = Fraction(0)
+    products = {
+        (1, 2): 0,
+        (1, 3): 0,
+        (1, 4): -q_squared,
+        (2, 3): y,
+        (2, 4): -1 - y,
+        (3, 4): -1 - y,
+    }
+    integral = FeynmanIntegral.from_cnickel("12e|3e|3e|e|:zzzz", momentum_products=products)
+
+    def linear(coefficients: tuple[int, int, int], edge: int, label: str) -> FamilyFunction:
+        return FamilyFunction(
+            label=label,
+            quadratic=((zero,),),
+            linear=(tuple(Fraction(c) for c in coefficients),),
+            external=((zero,) * 3,) * 3,
+            kind="propagator",
+            edge=edge,
+        )
+
+    functions = (
+        linear((0, 1, 0), 1, "2 u1.l"),
+        linear((0, 0, -1), 2, "-2 u2.l"),
+        FamilyFunction.squared((1,), (0, 0, 0), 0, label="-l^2", kind="propagator", edge=3),
+        FamilyFunction.squared((1,), (-1, 0, 0), 0, label="-(l - q)^2", kind="propagator", edge=4),
+    )
+    variables = tuple(sp.Symbol(f"x{i}", nonnegative=True, real=True) for i in (1, 2, 3, 4))
+    return IntegralFamily(integral, momentum_routing(integral), functions, variables)

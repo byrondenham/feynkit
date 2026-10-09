@@ -679,6 +679,14 @@ class ConditionFailure:
         The set I of the normal coordinates, counted from 0, that are set to 0.
     reason
         What fails.
+
+    Notes
+    -----
+    On a face decided through a subdivision, the member and the subset are those of a corner
+    chart or of the chart of an orbit of the subdivision, and the reason names the chart (its
+    rays). For an orbit with a fibre, ``generators``, ``dimension`` and ``coordinates`` are in
+    the torus coordinates (t, z) of that chart, where z are the fibre coordinates, not in those
+    of the face.
     """
 
     face: tuple[int, ...]
@@ -753,7 +761,7 @@ class StrataAnalysis:
     a random hypersurface V(u) through its singular points and for the critical points on the
     fibres of a random master function z^nu u^nu_0, whose number is the Euler characteristic
     of a smooth very affine fibre up to sign (J. Huh, "The maximum likelihood degree of a very
-    affine variety", Compos. Math. 149 (2013) 1245-1266, Thm 1, p. 2; for the use of the
+    affine variety", Compos. Math. 149 (2013) 1245-1266, Thm 1; for the use of the
     critical points of a potential on the fibres of a family, S. Telen and M. Wiesmann, "Euler
     stratifications of hypersurface families", arXiv:2407.18176 (2024), p. 19, and Thm 5.1,
     p. 16, for the family of all coefficients on a fixed support). The Euler characteristic of the fibres of a morphism is constructible
@@ -1444,7 +1452,7 @@ class _Fibre:
       V(u), a family of relative dimension 0. For a generic exponent nu the Euler characteristic
       of a smooth very affine fibre is, up to sign, the number of those critical points
       (J. Huh, "The maximum likelihood degree of a very affine variety", Compos. Math. 149
-      (2013) 1245-1266, Thm 1, p. 2). The critical locus is reduced and finite over A, which
+      (2013) 1245-1266, Thm 1). The critical locus is reduced and finite over A, which
       is checked, and the exponent is drawn again if it is not.
 
     Counting the critical points of a logarithmic potential in a family to find where the Euler
@@ -2286,8 +2294,19 @@ def _non_smooth(
     # The condition must also hold for the members of the charts of the orbits with a fibre.
     failures = list(face.failures)
     for cover_ in covers.values():
-        for orbit in cover_.strata.values():
-            failures += [dataclasses.replace(f, face=key) for f in orbit.face.failures]
+        for index, orbit in cover_.strata.items():
+            rays = cover_.orbits[index][0].rays
+            failures += [
+                dataclasses.replace(
+                    f,
+                    face=key,
+                    reason=(
+                        f"in the orbit of the subdivision with rays {list(rays)}, in its torus "
+                        f"coordinates (t, z) with the fibre coordinates z: {f.reason}"
+                    ),
+                )
+                for f in orbit.face.failures
+            ]
     return pieces, failures, True, {p for member in face.members for p in member.primes}
 
 

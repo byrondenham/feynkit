@@ -410,6 +410,7 @@ def test_a_cone_that_is_not_simplicial_is_decided_through_the_fibre_candidates(s
     assert a.complete and a.failures == () and len(a.subdivided) == 1
 
 
+@pytest.mark.slow
 @requires_singular
 def test_the_fibre_candidates_of_the_conic_example_are_its_two_jump_points() -> None:
     """G = (1 + x + y)^2 + z (1 + w + v + w^2 + 2 x w v + v^2), a conic in a two-dimensional
@@ -460,6 +461,7 @@ def test_a_failure_of_the_condition_in_an_orbit_leaves_beta_undecided(
     assert origin.mu_t is None
     assert "failed in the orbit" in (origin.reason or "")
     assert not a.complete and a.failures
+    assert all("in the orbit of the subdivision with rays [(" in f.reason for f in a.failures)
 
 
 @requires_singular
@@ -796,3 +798,19 @@ def test_critical_sets_ask_for_another_draw_when_the_top_part_is_not_reduced() -
     fibre = strata_module._Fibre(1, 1, "0", 1, random.Random(0), singular, 120)
     assert fibre.critical_sets("(t2 - 1)^2", "t2", 0) is None
     assert isinstance(fibre.critical_sets("t2 - 1", "t2", 0), list)
+
+
+@requires_singular
+def test_the_bifurcation_of_a_family_of_surfaces_finds_its_singular_fibre() -> None:
+    """The surfaces a^2 + b^2 + c^2 + abc = t1 in the torus, a family of relative dimension 2
+    over the line, are smooth except at t1 = 4, where a = b = c = -2 is a singular point. The
+    step with the critical points of the master function (fibres of dimension at least 2) must
+    return t1 - 4 among its sets, and sets that are proper closed subsets of the line."""
+    singular = _singular_binary()
+    assert singular is not None
+    fibre = strata_module._Fibre(1, 3, "0", 1, random.Random(0), singular, 120)
+    found = fibre.bifurcation("t2^2 + t3^2 + t4^2 + t2*t3*t4 - t1")
+    assert "t1-4" in found
+    assert all(ideal != "0" for ideal in found)
+    sets = fibre.critical_sets("t2^2 + t3^2 + t4^2 + t2*t3*t4 - t1", "t1-4", 2)
+    assert sets is None or all(ideal != "0" for ideal in sets)

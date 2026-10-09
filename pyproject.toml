@@ -74,7 +74,7 @@ markers = [
     "slow: long-running acceptance checks; opt in with -m slow",
     "bank_open: benchmark-bank data that is open or disputed; the tests write a report and never fail on a mismatch; select them with -m bank_open",
 ]
-# A hung test fails after 300 s (the slowest default test takes about 45 s).
+# A hung test fails after 300 s (the slowest default test takes about 25 s).
 # Slow and examples tests get 1200 s from tests/conftest.py (the slowest takes
 # about 240 s with four workers, which is the strata run on sector 350). Signal, not
 # thread, so that the test fails and the suite goes on instead of the xdist worker

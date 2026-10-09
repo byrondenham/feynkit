@@ -454,8 +454,7 @@ def quotient_chart(data: PolytopeData, face: Sequence[int]) -> OrbitChart:
     (:attr:`NormalCone.multiplicity`), the index of the lattice the rays span in N_sigma. The
     chart of (sigma, N') is C^r x (C^*)^(d-r), smooth, and the variety of (sigma, N) is its
     quotient by the group N/N' of order m, which acts freely on the torus and trivially on
-    the orbit of the face (A. Dimca, Sheaves in Topology, Springer 2004, Prop. 4.2.11, p. 109,
-    for the finite map; D. A. Cox, J. B. Little and H. K. Schenck, Toric Varieties, AMS 2011,
+    the orbit of the face (D. A. Cox, J. B. Little and H. K. Schenck, Toric Varieties, AMS 2011,
     Prop. 11.1.8, p. 519, on the multiplicity). The result is the chart of N': the same
     fields and the same ``local_equation`` as :class:`OrbitChart`, whose y exponents are
     <u_i, alpha - v> and whose t exponents are those of the chart of the face, but its rays

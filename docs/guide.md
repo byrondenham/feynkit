@@ -3007,10 +3007,10 @@ A face whose normal cone is not smooth is computed in one of two ways. If the co
 with primitive rays spanning a sublattice of index $m$ in its saturation, the toric chart is the
 quotient of a smooth chart by a group of order $m$ that acts freely on the torus and trivially on
 the orbit. $G$ lifts to that chart, the nearby cycles commute with the finite map (Dimca 2004,
-Prop. 4.2.11), and $eta$ of $G$ at a point of the orbit is $eta$ of the lift at the point over
+Prop. 4.2.11), and $\beta$ of $G$ at a point of the orbit is $\beta$ of the lift at the point over
 it, divided by $m$; the recipe then runs on the lift as for a smooth face. If the cone is not
 simplicial it is subdivided into smooth cones and the nearby cycles are pushed forward to the
-orbit in the same way. Along a member of the face, $eta$ can then jump where the Euler
+orbit in the same way. Along a member of the face, $\beta$ can then jump where the Euler
 characteristic of a fibre of the subdivision jumps, and the candidates for those jumps are the
 images of the singular, ramified and escaping points of the fibres, with, for fibres of positive
 dimension, the critical points of a random master function on the fibres, whose number is the

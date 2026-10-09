@@ -238,7 +238,7 @@
   True there. A face whose cone is not simplicial is computed through a smooth subdivision of the
   cone, with the jumps of the Euler characteristic of the fibres of the subdivision located by the
   singular, ramified and escaping points of the fibres and by the critical points of a random
-  master function on them (Huh, Compos. Math. 149 (2013) 1245-1266, Thm 1, p. 2; Telen and
+  master function on them (Huh, Compos. Math. 149 (2013) 1245-1266, Thm 1; Telen and
   Wiesmann, arXiv:2407.18176, p. 19), and `complete` can be True there too, under the same
   condition on the polar varieties, which is now also checked in the corner charts and the charts
   of the orbits of the subdivision. `feynkit.toric` gives the normal cones, orbit charts, the

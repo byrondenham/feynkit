@@ -74,6 +74,7 @@ _FAMILY_KEYS = {
     "parameters",
     "reference_data",
     "letter_symbols",
+    "sector",
     "note",
 }
 _POINT_KEYS = {"name", "values", "on_shell", "kinematics", "note"}
@@ -192,6 +193,7 @@ class BankFamily:
     parameters: tuple[str, ...] = ()
     reference_data: str = ""
     letter_symbols: Mapping[str, str] = field(default_factory=dict)
+    sector: str = ""
     note: str = ""
 
     def point(self, name: str) -> Point:
@@ -376,9 +378,13 @@ def _check_family_header(raw: Mapping[str, Any], problems: list[str]) -> None:
     elif kind == "polynomial":
         if not isinstance(head.get("polynomial"), str) or not head.get("polynomial"):
             problems.append("family: a polynomial family needs polynomial")
-        for name in ("variables", "parameters"):
+        for name, may_be_empty in (("variables", False), ("parameters", True)):
             value = head.get(name)
-            if not (isinstance(value, list) and value and all(isinstance(v, str) for v in value)):
+            if not (
+                isinstance(value, list)
+                and (value or may_be_empty)
+                and all(isinstance(v, str) for v in value)
+            ):
                 problems.append(f"family: a polynomial family needs the list {name}")
     elif kind == "reference" and not isinstance(head.get("reference_data"), str):
         problems.append("family: a reference family names its data in reference_data")
@@ -628,6 +634,7 @@ def parse_family(raw: Mapping[str, Any], sources: Mapping[str, Source]) -> BankF
         parameters=tuple(head.get("parameters", ())),
         reference_data=head.get("reference_data", ""),
         letter_symbols=dict(head.get("letter_symbols", {})),
+        sector=head.get("sector", ""),
         note=head.get("note", ""),
     )
 

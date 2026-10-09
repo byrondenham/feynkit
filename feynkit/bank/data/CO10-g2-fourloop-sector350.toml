@@ -1,0 +1,90 @@
+[family]
+id = "CO10-g2-fourloop-sector350"
+area = "collider"
+kind = "polynomial"
+status = "H"
+title = "Sector 350 of the four-loop on-shell g-2 family, a sector with a non-isolated critical locus"
+tags = ["g-2", "four-loop", "on-shell", "non-isolated-critical-points"]
+# G = F + U of the sector, as printed in Sec. 5 of Lee and Pomeransky, arXiv PDF p. 15
+# (printed p. 14), with z_ij...k = z_i + z_j + ... + z_k and y_ij...k = z_i z_j ... z_k
+# expanded as products. The sector #350 = 00101011110 in binary has the denominators d3, d5,
+# d7, d8, d9, d10 of the family of Fig. 7; the paper renames the six propagators z_1 to z_6.
+# The printed polynomial has no kinematic parameters.
+polynomial = "(z2 + z3 + z5 + z6 + 1)*(z1*z2*z3*z5 + z1*z2*z3*z6 + z1*z2*z5*z6 + z1*z3*z5*z6 + z2*z3*z5*z6) + z4*(z2 + z5)*(z2 + z3 + z4 + z5 + z6 + 1)*(z1*z3 + z1*z6 + z3*z6)"
+variables = ["z1", "z2", "z3", "z4", "z5", "z6"]
+parameters = []
+sector = "350"
+
+[[point]]
+name = "sector-350"
+note = "G has no parameters, so the point has no values."
+
+[[datum]]
+id = "master-count-no-symmetries"
+type = "master_count"
+point = "sector-350"
+value = 3
+scope = "sector"
+sector = "350"
+symmetries = "not-used"
+source = "LP13"
+location = "Sec. 5, text after the prime ideals I_1 and I_2, arXiv PDF p. 15 (printed p. 14); label #350:2(3) in Fig. 8, PDF p. 14 (printed p. 13)"
+verified = "image"
+checked = "2026-10-09"
+note = "Two M-cycles pass through the two isolated critical points z(1) and z(2), and one passes through the one-dimensional critical variety of I_2, so there are 3 independent M-cycles and 3 master integrals before the symmetry z3 <-> z6 is used. The label of Fig. 8 reads: 2 masters if the symmetries are used, 3 if not."
+
+[[datum]]
+id = "master-count-with-symmetries"
+type = "master_count"
+point = "sector-350"
+value = 2
+scope = "sector"
+sector = "350"
+symmetries = "used"
+source = "LP13"
+location = "Sec. 5, last sentences of the example, arXiv PDF p. 15 (printed p. 14); label #350:2(3) in Fig. 8, PDF p. 14 (printed p. 13)"
+verified = "image"
+checked = "2026-10-09"
+note = "The symmetry z3 <-> z6 of the integral exchanges z(1) and z(2), so the two contours through them are equivalent and the sector has 2 master integrals."
+
+[[datum]]
+id = "isolated-critical-points"
+type = "geometry"
+point = "sector-350"
+value = 2
+scope = "sector"
+sector = "350"
+symmetries = "n/a"
+source = "LP13"
+location = "Sec. 5, ideal I_1 and the points z(1), z(2), arXiv PDF p. 15 (printed p. 14)"
+verified = "image"
+checked = "2026-10-09"
+note = "The critical ideal I of G is the intersection of two prime ideals. The quotient space of I_1 is 2-dimensional (two solutions z(1) = (1, -1, 1/phi, -1, -1, -phi)/5 and z(2) = (1, -1, -phi, -1, -1, 1/phi)/5 in the coordinates z_1, ..., z_6, with phi = (sqrt(5) + 1)/2, and z_0 = -3125/4 with z_0 G = 1). The paper prints I_1 and I_2 with z_0 as an extra variable."
+
+[[datum]]
+id = "critical-variety-cycles"
+type = "geometry"
+point = "sector-350"
+value = 1
+scope = "sector"
+sector = "350"
+symmetries = "n/a"
+source = "LP13"
+location = "Sec. 5, ideal I_2 and the cycle through the curve G~ = 0, arXiv PDF p. 15 (printed p. 14)"
+verified = "image"
+checked = "2026-10-09"
+note = "I_2 is a one-dimensional critical variety, on which 27 z_0 + 50000 = 0 and z_0 G = 1 give the constant value G = -27/50000. Its middle homology equals that of the curve G~(z4, z5) = 100 z4^2 + 100 z5^2 + 20 z4 + 20 z5 - 3 = 0 in C^2, which holds one vanishing cycle (G~ has one critical point, -(1, 1)/10): one further M-cycle."
+
+[[datum]]
+id = "non-isolated-sectors"
+type = "geometry"
+point = "family"
+value = 7
+scope = "family"
+sector = "n/a"
+symmetries = "n/a"
+source = "LP13"
+location = "Sec. 5, subsection 'Treating non-isolated critical points', arXiv PDF p. 14 (printed p. 13) to p. 15"
+verified = "image"
+checked = "2026-10-09"
+note = "Of the 261 nonzero inequivalent sectors, 7 have non-isolated critical points of G: #246, #350, #414, #429, #821, #924 and #969. In each case there is a one-dimensional critical variety. Only #350 is in the bank."

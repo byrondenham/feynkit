@@ -22,12 +22,15 @@ import pytest
 
 from feynkit import bank
 from tests.bank_support import (
+    SUNRISE,
     adapt,
     count_at,
     graph_data,
     newton_volume,
     report_dir,
     requires_singular,
+    sector_masters,
+    tadpole_products,
     write_report,
 )
 
@@ -89,7 +92,41 @@ def test_master_count(family_id: str, datum_id: str, reports) -> None:  # noqa: 
         assert value == published
     else:
         assert value >= published
+        assert (
+            family_id,
+            datum_id,
+        ) in BASELINE, (
+            f"{family_id}/{datum_id} is a lower bound with no pinned count; computed {computed}"
+        )
         assert computed == BASELINE[(family_id, datum_id)]
+
+
+@pytest.mark.parametrize("family_id", ["FT1-sunrise2-generic", "FT2-sunrise2-massless-lines"])
+def test_sector_masters_reproduce_the_sunrise_top_sector(family_id: str) -> None:
+    # The inclusion and exclusion over subsectors must agree with the sunrise rule, where
+    # the subsectors are the products of two tadpoles (7 - 3 = 4 at generic masses, and the
+    # massless-line cases where a product vanishes), and with the published top-sector counts.
+    family = bank.load(family_id)
+    assert family.cnickel == SUNRISE
+    for datum in family.data_of("master_count"):
+        if datum.scope != "top-sector" or datum.status != "published":
+            continue
+        g, variables = family.polynomial_at(datum.point)
+        whole = count_at(family, datum.point)
+        value = sector_masters(g, variables, family_id, whole=whole)
+        assert value == whole - tadpole_products(family, datum.point), datum.id
+        (published,) = datum.numbers
+        if datum.symmetries in ("n/a", "not-used"):
+            assert value == published, datum.id
+        else:
+            assert value >= published, datum.id
+
+
+def test_adapt_refuses_a_sector_other_than_the_polynomials() -> None:
+    family = bank.load("CO10-g2-fourloop-sector350")
+    datum = dataclasses.replace(family.datum("master-count-no-symmetries"), sector="246")
+    with pytest.raises(pytest.fail.Exception):
+        adapt(family, datum, 18)
 
 
 def test_double_box_matches_the_pair_of_table_1() -> None:

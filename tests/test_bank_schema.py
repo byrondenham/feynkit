@@ -369,3 +369,23 @@ def test_guide_example_prints_what_the_guide_says(capsys: pytest.CaptureFixture[
     printed = section.split("prints `", 1)[1].split("`", 1)[0]
     exec(compile(code, "docs/guide.md", "exec"), {})
     assert capsys.readouterr().out.strip() == printed
+
+
+def test_a_polynomial_family_may_have_no_parameters_but_needs_variables() -> None:
+    table = copy.deepcopy(raw("CO10-g2-fourloop-sector350"))
+    sources = dict(bank.load_sources())
+    assert bank.parse_family(table, sources).parameters == ()
+    table["family"]["variables"] = []
+    with pytest.raises(bank.BankError):
+        bank.parse_family(table, sources)
+    table["family"]["variables"] = ["z1", "z2", "z3", "z4", "z5", "z6"]
+    del table["family"]["parameters"]
+    with pytest.raises(bank.BankError):
+        bank.parse_family(table, sources)
+
+
+def test_a_parameterless_polynomial_takes_no_point_values() -> None:
+    table = copy.deepcopy(raw("CO10-g2-fourloop-sector350"))
+    table["point"][0]["values"] = {"s": "1"}
+    with pytest.raises(bank.BankError):
+        bank.parse_family(table, dict(bank.load_sources()))

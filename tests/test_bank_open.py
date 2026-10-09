@@ -12,6 +12,7 @@ import pytest
 
 from feynkit import bank
 from tests.bank_support import (
+    adapt,
     count_at,
     graph_data,
     newton_volume,
@@ -65,3 +66,37 @@ def test_open_and_disputed_counts_are_reported(
         assert row["top_sector"] >= 0, row
         assert row["euler_characteristic"] <= row["newton_volume"], row
     assert any(row["point"] == datum.point for row in rows)
+
+
+@pytest.mark.slow
+@pytest.mark.bank_open
+def test_sector_350_counts_are_reported(reports) -> None:  # noqa: ANN001
+    # Sector 350 of the four-loop g-2 family has a non-isolated critical locus of G. Feynkit's
+    # count of the complement, converted to the top sector by inclusion and exclusion over the
+    # subsectors, is written beside the published numbers. Nothing is asserted about how
+    # the two compare, only that the computation finishes and gives a sane result.
+    family = bank.load("CO10-g2-fourloop-sector350")
+    computed = count_at(family, "sector-350")
+    volume = newton_volume(family, "sector-350")
+    rows = {}
+    for datum in family.data_of("master_count"):
+        value, relation = adapt(family, datum, computed)
+        (published,) = datum.numbers
+        rows[datum.id] = {
+            "top_sector": value,
+            "relation": relation,
+            "published": published,
+            "source": datum.source,
+            "location": datum.location,
+        }
+    path = write_report(
+        reports,
+        "CO10-g2-fourloop-sector350.counts",
+        {"euler_characteristic": computed, "newton_volume": volume, "data": rows},
+    )
+    assert path.is_file()
+    assert rows
+    assert all(
+        isinstance(row["top_sector"], int) and row["top_sector"] >= 0 for row in rows.values()
+    )
+    assert 0 <= computed <= volume

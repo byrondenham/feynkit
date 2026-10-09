@@ -47,3 +47,11 @@ version = "v2"
 authors = "Arkani-Hamed, Baumann, Hillman, Joyce, Lee, Pimentel"
 title = "Differential equations for cosmological correlators"
 venue = "arXiv preprint; journal reference not checked"
+
+[LP13]
+arxiv = "1308.6676"
+version = "v2"
+authors = "Lee, Pomeransky"
+title = "Critical points and number of master integrals"
+venue = "JHEP 11 (2013) 165"
+doi = "10.1007/JHEP11(2013)165"

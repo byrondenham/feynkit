@@ -1090,7 +1090,7 @@ def milnor_fibre_euler_characteristic(
 # --- the torus cut ------------------------------------------------------------------------------
 
 TorusMethod = Literal["smooth chart", "newton"]
-_ResultMethod = Literal["smooth chart", "newton", "subdivision"]
+_ResultMethod = Literal["smooth chart", "newton", "subdivision", "quotient chart"]
 
 _UNDECIDED = "undecided: "
 
@@ -1393,7 +1393,7 @@ def _cone_volume(points: Sequence[Sequence[int]]) -> int:
     hull = polytope_data([*points, [0] * len(points[0])])
     if hull.dimension != len(points[0]):
         raise ComputationError("a compact facet lies in a hyperplane through the origin")
-    return hull.normalized_volume * math.prod(hull.smith_invariants)
+    return hull.normalized_volume * hull.sublattice_index
 
 
 def _newton(

@@ -240,6 +240,13 @@ def test_a_member_with_too_few_points_is_a_reason(monkeypatch: pytest.MonkeyPatc
 # --- the subdivision path --------------------------------------------------------------------
 
 
+@pytest.fixture
+def subdivision_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send faces with a simplicial non-smooth cone through the subdivision, not the finite
+    quotient chart, so that the tests of the subdivision path still reach it."""
+    monkeypatch.setattr(strata_module, "_QUOTIENT_CHART", False)
+
+
 def edge_of(g: sp.Expr, variables: list[sp.Symbol], direction: int) -> tuple:
     """The data, the terms and the key of the edge of the Newton polytope of g with the most
     points along the given axis."""
@@ -297,7 +304,9 @@ def test_blow_ups_of_a_smooth_cone_reproduce_the_direct_value() -> None:
 
 @requires_singular
 @pytest.mark.parametrize("seed", [0, 1, 2])
-def test_two_seeds_subdivide_a_non_smooth_edge_to_the_same_value(seed: int) -> None:
+def test_two_seeds_subdivide_a_non_smooth_edge_to_the_same_value(
+    seed: int, subdivision_path: None
+) -> None:
     """G = (x - 1)^2 + z + y^2/z + y in three variables has the edge along the x axis, whose
     normal cone is spanned by (0, 1, 0) and (0, 1, 2) in the chart, so it is not smooth: the
     lattice index of the chart is 2. The face polynomial (x - 1)^2 is singular at x = 1. Each
@@ -317,7 +326,9 @@ def test_two_seeds_subdivide_a_non_smooth_edge_to_the_same_value(seed: int) -> N
 
 @requires_singular
 @pytest.mark.parametrize("seed", [0, 1])
-def test_a_curve_of_singular_points_on_a_non_smooth_two_face(seed: int) -> None:
+def test_a_curve_of_singular_points_on_a_non_smooth_two_face(
+    seed: int, subdivision_path: None
+) -> None:
     """G = (x + y - 1)^2 + z + w + z^2/w. The face on the exponents of x and y is a polygon with
     the cone spanned by (0, 0, 1, 0) and (0, 0, 1, 2) in the chart, which is not smooth. Its
     polynomial has a double line x + y = 1 of singular points in the orbit, a curve with two
@@ -338,7 +349,9 @@ def test_a_curve_of_singular_points_on_a_non_smooth_two_face(seed: int) -> None:
 
 
 @requires_singular
-def test_a_jump_inside_the_exceptional_fibre_leaves_the_curve_undecided() -> None:
+def test_a_jump_inside_the_exceptional_fibre_leaves_the_curve_undecided(
+    subdivision_path: None,
+) -> None:
     """G = (1 + x + y)^2 + z (1 + x w + w^2), face z = w = 0 with the non-smooth cone spanned by
     (0, 1) and (2, -1). Over the line 1 + x + y = 0 the interior ray contributes the number of
     distinct roots w of 1 + x w + w^2, which is 2 except at x = +-2. A corner chart does not see
@@ -370,7 +383,9 @@ def test_a_jump_inside_the_exceptional_fibre_leaves_the_curve_undecided() -> Non
 
 
 @requires_singular
-def test_a_failure_of_the_condition_in_an_orbit_leaves_beta_undecided() -> None:
+def test_a_failure_of_the_condition_in_an_orbit_leaves_beta_undecided(
+    subdivision_path: None,
+) -> None:
     """G = ((x - 1)^2 - (y - 1)^3)^2 + z + w + z^2/w on the face of x and y, which has a
     non-smooth cone. In the orbits of the subdivision the cuspidal cylinder is singular along
     the line x = y = 1, so the condition fails there and the point (1, 1) has no value."""
@@ -415,7 +430,9 @@ def test_a_non_smooth_face_with_a_smooth_polynomial_has_no_pieces_and_is_complet
 
 
 @requires_singular
-def test_a_subdivision_past_its_limit_is_a_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_subdivision_past_its_limit_is_a_reason(
+    monkeypatch: pytest.MonkeyPatch, subdivision_path: None
+) -> None:
     real = strata_module.smooth_subdivision
 
     def hurried(cone: NormalCone, *, seed: int = 0, timeout: float | None = None) -> Any:
@@ -430,7 +447,9 @@ def test_a_subdivision_past_its_limit_is_a_reason(monkeypatch: pytest.MonkeyPatc
 
 
 @requires_singular
-def test_a_point_over_a_number_field_on_a_subdivided_face_is_a_reason() -> None:
+def test_a_point_over_a_number_field_on_a_subdivided_face_is_a_reason(
+    subdivision_path: None,
+) -> None:
     x, y, z = sp.symbols("x y z")
     g = (x**2 - x - 1) ** 2 + z + y**2 / z + y
     a = singular_strata_from_polynomial(g, [x, y, z], timeout=60)
@@ -516,6 +535,142 @@ def test_kinematic_constraints_are_refused() -> None:
     fi = FeynmanIntegral.from_cnickel("11e|e|:zz", kinematic_constraints=[s - 1])
     with pytest.raises(ValidationError, match="kinematic_constraints"):
         singular_strata(fi, {})
+
+
+# --- the finite quotient chart -----------------------------------------------------------------
+
+
+def orbit_face(g: sp.Expr, variables: list[sp.Symbol], fibre: list[sp.Symbol]) -> list[int]:
+    """The point indices of the face of the terms free of the fibre variables."""
+    points = points_of(g, variables)
+    free = [variables.index(v) for v in fibre]
+    return [i for i, p in enumerate(points) if all(p[j] == 0 for j in free)]
+
+
+def summary(a: StrataAnalysis) -> list[tuple[Any, ...]]:
+    """(dimension, generators, removed, mu^T) of each piece."""
+    return [
+        (
+            s.dimension,
+            sorted(str(e) for e in s.generators),
+            sorted(sorted(str(e) for e in r) for r in s.removed),
+            s.mu_t,
+        )
+        for s in a.strata
+    ]
+
+
+_QX, _QY, _QS, _QZ, _QW, _QV = sp.symbols("x y s z w v")
+
+# G, its variables, the variables off the orbit of the face, the pieces: a closure, the generators
+# of the closed pieces removed from it, and mu^T on the piece. Each face has a normal cone
+# spanned by two or three rays of multiplicity 2, so it is simplicial and not smooth.
+_QUOTIENT_EXAMPLES = {
+    "review": (
+        (1 + _QX + _QY) ** 2 + _QZ * (1 + _QX * _QW + _QW**2),
+        [_QX, _QY, _QZ, _QW],
+        [_QZ, _QW],
+        [
+            (1, ["t1 + t2 + 1"], [["t1 + t2 + 1", "t2 - 1"], ["t1 + t2 + 1", "t2 + 3"]], -2),
+            (0, ["t1 + t2 + 1", "t2 - 1"], [], -1),
+            (0, ["t1 + t2 + 1", "t2 + 3"], [], -1),
+        ],
+    ),
+    "escape": (
+        (1 + _QX + _QY) ** 2 + _QZ * (_QW + _QX - 3) * (_QW + 1),
+        [_QX, _QY, _QZ, _QW],
+        [_QZ, _QW],
+        [
+            (1, ["t1 + t2 + 1"], [["t1 - 3", "t2 + 4"], ["t1 - 4", "t2 + 5"]], -2),
+            (0, ["t1 - 3", "t2 + 4"], [], -1),
+            (0, ["t1 - 4", "t2 + 5"], [], -1),
+        ],
+    ),
+    "conic": (
+        (1 + _QX + _QY) ** 2 + _QZ * (1 + _QW + _QV + _QW**2 + 2 * _QX * _QW * _QV + _QV**2),
+        [_QX, _QY, _QZ, _QW, _QV],
+        [_QZ, _QW, _QV],
+        [
+            (1, ["t1 + t2 + 1"], [["t1 + t2 + 1", "t2 + 2"], ["t1 + t2 + 1", "2*t2 + 1"]], -4),
+            (0, ["t1 + t2 + 1", "2*t2 + 1"], [], -3),
+            (0, ["t1 + t2 + 1", "t2 + 2"], [], -2),
+        ],
+    ),
+    "surface": (
+        (1 + _QX + _QY + _QS) ** 2 + _QZ * (1 + _QX * _QW + _QS * _QW**2),
+        [_QX, _QY, _QS, _QZ, _QW],
+        [_QZ, _QW],
+        [
+            (
+                2,
+                ["t1 + t2 + t3 + 1"],
+                [["t1 + t2 + t3 + 1", "t2**2 + 2*t2*t3 + 2*t2 + t3**2 - 2*t3 + 1"]],
+                2,
+            ),
+            (1, ["t1 + t2 + t3 + 1", "t2**2 + 2*t2*t3 + 2*t2 + t3**2 - 2*t3 + 1"], [], 1),
+        ],
+    ),
+}
+
+
+@requires_singular
+@pytest.mark.parametrize("name", list(_QUOTIENT_EXAMPLES))
+def test_a_simplicial_non_smooth_cone_is_decided_and_complete_through_the_quotient_chart(
+    name: str,
+) -> None:
+    """G = h^2 + z L with h a hyperplane section: the normal cone of the face of the orbit
+    variables is spanned by (0, 1) and (2, -1) (or three rays), of multiplicity 2, so the
+    chart is the quotient by a group of order 2. The pieces are the ones found by hand: the
+    sum over the roots of L on the hyperplane h = 0, which jumps where two roots meet or
+    escape. The positive-dimensional pieces are decided, with no failure of the condition."""
+    g, variables, fibre, expected = _QUOTIENT_EXAMPLES[name]
+    g = sp.expand(g)
+    face = orbit_face(g, variables, fibre)
+    cone = normal_cone(polytope_data(sorted(sp.Poly(g, *variables).monoms())), face)
+    assert cone.simplicial and not cone.smooth and cone.multiplicity == 2
+    a = singular_strata_from_polynomial(g, variables, faces=[face], timeout=120)
+    normalised = [
+        (dim, sorted(closure), sorted(sorted(r) for r in removed), mu_t)
+        for dim, closure, removed, mu_t in expected
+    ]
+    assert sorted(summary(a), key=repr) == sorted(normalised, key=repr)
+    assert {s.method for s in a.strata} == {"quotient chart"}
+    assert a.complete and a.failures == () and a.subdivided == ()
+    assert all(s.reason is None for s in a.strata)
+    assert a.primes and all(p < 2**29 for p in a.primes)
+
+
+@requires_singular
+def test_the_quotient_chart_agrees_with_the_subdivision_at_a_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The edge of (x - 1)^2 + z + y^2/z + y has multiplicity 2, and mu^T = 2 at x = 1 through
+    the quotient chart and through the subdivision."""
+    x, y, z = sp.symbols("x y z")
+    g = (x - 1) ** 2 + z + y**2 / z + y
+    (quotient,) = singular_strata_from_polynomial(g, [x, y, z], timeout=60).strata
+    monkeypatch.setattr(strata_module, "_QUOTIENT_CHART", False)
+    (subdivided,) = singular_strata_from_polynomial(g, [x, y, z], timeout=60).strata
+    assert (quotient.mu_t, quotient.method) == (2, "quotient chart")
+    assert (subdivided.mu_t, subdivided.method) == (2, "subdivision")
+
+
+@requires_singular
+def test_the_curve_of_singular_points_on_a_non_smooth_two_face_is_decided_by_the_quotient_chart() -> (
+    None
+):
+    """G = (x + y - 1)^2 + z + w + z^2/w, the face of x and y has a cone of multiplicity 2 and a
+    double line of singular points. The line is one piece, decided, with the value of the
+    subdivision at its points, and nothing is undecided."""
+    x, y, z, w = sp.symbols("x y z w")
+    g = sp.expand((x + y - 1) ** 2 + z + w + z**2 / w)
+    points = points_of(g * w, [x, y, z, w])
+    indices = [i for i, p in enumerate(points) if p[2] == 0 and p[3] == 1]
+    a = singular_strata_from_polynomial(g, [x, y, z, w], faces=[indices], timeout=120)
+    assert a.complete and a.failures == ()
+    (curve,) = by_dimension(a)[1]
+    assert curve.reason is None and curve.mu_t is not None
+    assert curve.method == "quotient chart"
 
 
 # --- subdivision limit and validation ------------------------------------------------------

@@ -23,6 +23,7 @@ from feynkit.toric import (
     normal_cone,
     orbit_chart,
     orbit_cones,
+    quotient_chart,
     smooth_subdivision,
 )
 
@@ -536,3 +537,41 @@ def test_orbit_cones_of_a_subdivision():
         orbit_cones(data, [])
     with pytest.raises(ValidationError):
         orbit_cones(data, [*pieces, normal_cone(data, (1,))])
+
+
+def test_covering_degree_is_the_product_of_the_invariants():
+    assert _exact.covering_degree([]) == 1
+    assert _exact.covering_degree([1, 2, 6]) == 12
+    assert _exact.covering_degree(_exact.smith_invariants([[2, 0], [0, 3]], 2)) == 6
+
+
+def test_quotient_chart_of_a_smooth_cone_is_the_orbit_chart():
+    data = polytope_data(SIMPLEX)
+    for dim, face in data.faces:
+        if dim:
+            assert quotient_chart(data, face) == orbit_chart(data, face)
+
+
+def test_quotient_chart_of_a_vertex_of_multiplicity_three():
+    """The vertex (0, 0) of conv((0,0), (2,1), (1,2)) has the rays (2, -1) and (-1, 2) in the
+    chart, of multiplicity 3: the y exponents of the points span a sublattice of index 3, the
+    multiplicity, and are not negative."""
+    data = polytope_data(TRIANGLE_Z3)
+    vertex = next(idx for dim, idx in data.faces if dim == 0 and data.points[idx[0]] == (0, 0))
+    cone = normal_cone(data, vertex)
+    assert cone.simplicial and not cone.smooth and cone.multiplicity == 3
+    chart = quotient_chart(data, vertex)
+    assert chart.rays == cone.rays and chart.torus_basis == ()
+    local = chart.local_equation({tuple(data.chart.coordinates[i]): 1 for i in range(4)})
+    assert all(min(e) >= 0 for e in local)
+    differences = [list(e) for e in local if any(e)]
+    assert _exact.covering_degree(_exact.smith_invariants(differences, 2)) == 3
+    with pytest.raises(ValidationError):
+        orbit_chart(data, vertex)
+
+
+def test_quotient_chart_needs_a_simplicial_cone():
+    data = polytope_data(OCTAHEDRON)
+    vertex = next(idx for dim, idx in data.faces if dim == 0 and data.points[idx[0]] == (1, 0, 0))
+    with pytest.raises(ValidationError, match="not simplicial"):
+        quotient_chart(data, vertex)

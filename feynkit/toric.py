@@ -58,6 +58,7 @@ __all__ = [
     "normal_cone",
     "orbit_cones",
     "orbit_chart",
+    "quotient_chart",
     "smooth_subdivision",
 ]
 
@@ -240,7 +241,9 @@ def _coefficients(basis: Sequence[Sequence[int]], target: Sequence[int]) -> list
 
 def _multiplicity(rays: Sequence[Sequence[int]], d: int) -> int:
     """The product of the Smith invariants of independent rays: [sat : lattice they span]."""
-    return math.prod(_exact.smith_invariants([list(r) for r in rays], d)) if rays else 1
+    return (
+        _exact.covering_degree(_exact.smith_invariants([list(r) for r in rays], d)) if rays else 1
+    )
 
 
 def _rank(rays: Sequence[Sequence[int]]) -> int:
@@ -438,6 +441,44 @@ def orbit_chart(
     d = base.lattice_dimension
     torus = _completion(_saturated_basis(base.rays, d), d)
     return OrbitChart(base.face, cone.rays, tuple(tuple(w) for w in torus), vertex)
+
+
+def quotient_chart(data: PolytopeData, face: Sequence[int]) -> OrbitChart:
+    """The chart of the finite quotient of a simplicial normal cone, for a face whose cone need
+    not be smooth.
+
+    Let sigma be the cone of the face, simplicial with primitive rays u_1, ..., u_r, N = Z^d the
+    lattice of the chart, N_sigma = N intersected with the span of sigma, and C the span of the
+    torus basis of :func:`orbit_chart`, so that N = N_sigma + C. The rays and C span a
+    sublattice N' of N of index m, the multiplicity of the cone
+    (:attr:`NormalCone.multiplicity`), the index of the lattice the rays span in N_sigma. The
+    chart of (sigma, N') is C^r x (C^*)^(d-r), smooth, and the variety of (sigma, N) is its
+    quotient by the group N/N' of order m, which acts freely on the torus and trivially on
+    the orbit of the face (A. Dimca, Sheaves in Topology, Springer 2004, Prop. 4.2.11, p. 109,
+    for the finite map; D. A. Cox, J. B. Little and H. K. Schenck, Toric Varieties, AMS 2011,
+    Prop. 11.1.8, p. 519, on the multiplicity). The result is the chart of N': the same
+    fields and the same ``local_equation`` as :class:`OrbitChart`, whose y exponents are
+    <u_i, alpha - v> and whose t exponents are those of the chart of the face, but its rays
+    do not extend to a basis of Z^d when m > 1. The polynomial it gives is the lift of G to
+    the covering chart; it is invariant under the group, and its orbit {y = 0} is that of the
+    face. For a smooth cone it is the chart of :func:`orbit_chart`.
+
+    Raises
+    ------
+    ValidationError
+        If face is not a face of data or its normal cone is not simplicial.
+    """
+    base = normal_cone(data, face)
+    if not base.simplicial:
+        raise ValidationError(
+            f"the normal cone of the face {list(base.face)} is not simplicial: "
+            "there is no finite quotient chart"
+        )
+    vertex_index = min(set(base.face) & set(data.vertex_indices))
+    vertex = tuple(data.chart.coordinates[vertex_index])
+    d = base.lattice_dimension
+    torus = _completion(_saturated_basis(base.rays, d), d)
+    return OrbitChart(base.face, base.rays, tuple(tuple(w) for w in torus), vertex)
 
 
 # --- smooth subdivision ------------------------------------------------------

@@ -549,6 +549,18 @@ def reduce_modulo(vector: Sequence[int], hermite: Sequence[Sequence[int]]) -> li
     return v
 
 
+def covering_degree(invariants: Sequence[int]) -> int:
+    """The index of a lattice in its saturation, from its non-zero Smith invariants.
+
+    Two quantities of the strata code are this number and share this one function: the
+    index of the lattice the points of a polytope span in its saturation (the degree of the
+    covering of the ambient torus over the chart torus), and the multiplicity of a simplicial
+    cone, the index of the lattice its rays span in the lattice of the cone (the degree of the
+    finite quotient chart). Both are the product of the invariants of a basis of the lattice.
+    """
+    return math.prod(int(i) for i in invariants)
+
+
 def smith_invariants(rows: Sequence[Sequence[int]], ncols: int) -> list[int]:
     """The non-zero invariant factors d_1 | d_2 | ... of an integer matrix.
 

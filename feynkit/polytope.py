@@ -215,7 +215,7 @@ class PolytopeData:
     @property
     def sublattice_index(self) -> int:
         """[sat(L) : L], the product of the Smith invariants; [Z^n : L] when full-dimensional."""
-        return math.prod(self.smith_invariants)
+        return _exact.covering_degree(self.smith_invariants)
 
     @property
     def is_full_dimensional(self) -> bool:
@@ -712,7 +712,7 @@ def polytope_data(
         vertex_indices=tuple(sorted(idx[0] for k, idx in all_faces if k == 0)),
         faces=all_faces,
         facets=tuple(relative) if hull.dimension == ambient else (),
-        normalized_volume=_volume(hull, math.prod(smith)),
+        normalized_volume=_volume(hull, _exact.covering_degree(smith)),
         relative_facets=tuple(relative),
         affine_hull=lift.affine_hull,
         chart=chart,
@@ -770,6 +770,8 @@ def _volume(hull: _Hull, index: int | None = None) -> int:
     elif index is not None:
         divisor = index
     else:
-        divisor = math.prod(_exact.smith_invariants(_differences(hull.points), len(hull.points[0])))
+        divisor = _exact.covering_degree(
+            _exact.smith_invariants(_differences(hull.points), len(hull.points[0]))
+        )
     simplices = _exact.pulling_simplices(hull.lattice, hull.points)
     return _exact.simplex_volume(hull.coordinates, simplices, divisor)

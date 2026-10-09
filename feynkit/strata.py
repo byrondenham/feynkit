@@ -87,6 +87,7 @@ from .toric import (
     normal_cone,
     orbit_chart,
     orbit_cones,
+    quotient_chart,
     smooth_subdivision,
 )
 
@@ -1622,10 +1623,11 @@ def _analyse(
         base = normal_cone(data, key)
         exps = [data.points[i] for i in key]
         if not base.smooth:
-            found, used, used_primes = _non_smooth(
+            found, found_failures, used, used_primes = _non_smooth(
                 data, key, base, terms, exps, sign, seed, singular, timeout
             )
             strata += found
+            failures += found_failures
             primes.update(used_primes)
             if used:
                 subdivided.append(key)
@@ -1699,12 +1701,13 @@ def _non_smooth(
     seed: int,
     singular: str,
     timeout: float,
-) -> tuple[list[Stratum], bool, set[int]]:
-    """The pieces of a face whose normal cone is not smooth, whether a subdivision was used, and
-    the primes of the Le computations.
+) -> tuple[list[Stratum], list[ConditionFailure], bool, set[int]]:
+    """The pieces of a face whose normal cone is not smooth, the failures of the condition, whether
+    a subdivision was used, and the primes of the Le computations.
 
-    None if the face polynomial has no singular point in its orbit. Otherwise the cone is
-    subdivided into smooth cones (``smooth_subdivision`` with a time limit, undecided past it),
+    No pieces if the face polynomial has no singular point in its orbit. If the cone is
+    simplicial the face goes through the finite quotient chart (:func:`_quotient`), with no
+    subdivision. Otherwise the cone is subdivided into smooth cones (``smooth_subdivision`` with a time limit, undecided past it),
     the members come from the candidates of the charts of all the pieces, and beta at a point of
     a member is the push-forward sum of :func:`_pushed_forward_beta`, with the subdivision of
     seed ``seed + n`` for the n-th point, so that the two points of a member also compare two
@@ -1726,8 +1729,8 @@ def _non_smooth(
         'print("DIM " + string(dim(std(Z))));\n'
     )
 
-    def undecided(reason: str) -> tuple[list[Stratum], bool, set[int]]:
-        return [Stratum(key, None, (), None, (), None, None, None, reason)], False, set()
+    def undecided(reason: str) -> tuple[list[Stratum], list[ConditionFailure], bool, set[int]]:
+        return [Stratum(key, None, (), None, (), None, None, None, reason)], [], False, set()
 
     try:
         out = _singular_run(_HEADER + ring + script + "quit;\n", singular, timeout)
@@ -1739,7 +1742,9 @@ def _non_smooth(
     if found is None:
         raise ComputationError(f"Singular printed {out.strip()[:100]!r} instead of a dimension")
     if int(found.group(1)) < 0:
-        return [], False, set()
+        return [], [], False, set()
+    if base.simplicial and _QUOTIENT_CHART:
+        return _quotient(data, key, base, terms, sign, seed, singular, timeout)
     covers: dict[int, _Cover] = {}
 
     def cover(n: int) -> _Cover:
@@ -1798,7 +1803,86 @@ def _non_smooth(
         if not str(exc).startswith("undecided: "):
             raise
         return undecided(str(exc)[len("undecided: ") :])
-    return pieces, True, {p for member in face.members for p in member.primes}
+    return pieces, [], True, {p for member in face.members for p in member.primes}
+
+
+# Whether a face with a simplicial non-smooth cone goes through the finite quotient chart; the
+# tests of the subdivision path switch it off.
+_QUOTIENT_CHART = True
+
+
+def _quotient(
+    data: PolytopeData,
+    key: tuple[int, ...],
+    base: NormalCone,
+    terms: Mapping[tuple[int, ...], Fraction],
+    sign: int,
+    seed: int,
+    singular: str,
+    timeout: float,
+) -> tuple[list[Stratum], list[ConditionFailure], bool, set[int]]:
+    """The pieces of a face with a simplicial normal cone that is not smooth, in the chart of the
+    finite quotient.
+
+    Let sigma be the cone, m its multiplicity and N' the lattice spanned by its rays and the
+    torus basis of the chart, of index m in the lattice N of the chart
+    (:func:`~feynkit.toric.quotient_chart`). The toric variety of (sigma, N) is the quotient of
+    the smooth chart C^r x (C^*)^(d-r) of (sigma, N') by a group of order m, which acts freely
+    on the torus and trivially on the orbit of the face, so a point q of the orbit has the one
+    preimage (0, q). The lifted polynomial g is the local equation in that chart. Nearby cycles
+    commute with the finite map (A. Dimca, Sheaves in Topology, Springer 2004, Prop. 4.2.11,
+    p. 109), and the Milnor fibre of g at the preimage, cut by the torus, covers that of G at q
+    with m sheets, so that beta = beta(g)/m: the Euler characteristic of a covering is the
+    degree times that of the base. The members, their candidates and the condition on the
+    polar varieties are those of the one smooth chart of g, and ``complete`` holds there as
+    for a smooth face.
+    """
+    chart = quotient_chart(data, key)
+    m = base.multiplicity
+    assert m is not None
+    local = chart.local_equation(
+        {tuple(data.chart.coordinates[i]): terms[data.points[i]] for i in range(len(data.points))}
+    )
+    k, r = chart.torus_dimension, chart.normal_dimension
+    shift = [max(0, -min(e[a] for e in local)) for a in range(k)] if local else [0] * k
+
+    def evaluate(point: _Point, n: int) -> TorusCutMilnorNumber:
+        def refused(reason: str) -> TorusCutMilnorNumber:
+            return TorusCutMilnorNumber(None, None, "quotient chart", (), None, reason)
+
+        lifted = _smooth_chart(
+            local, k, r, point.coordinates, shift, n, timeout, 1, _field(point.field)
+        )
+        if lifted.reason is not None or lifted.beta is None:
+            return refused(str(lifted.reason))
+        if lifted.beta % m:
+            return refused(f"the value {lifted.beta} in the covering chart is not divisible by {m}")
+        beta = lifted.beta // m
+        return TorusCutMilnorNumber(
+            sign * beta, beta, "quotient chart", lifted.terms, lifted.prime, None
+        )
+
+    face = _Face(
+        key=key,
+        chart=chart,
+        d=k,
+        sections=[(r, local)],
+        evaluate=evaluate,
+        sign=sign,
+        seed=seed,
+        timeout=timeout,
+        singular=singular,
+        method="quotient chart",
+    )
+    try:
+        face.closure()
+        pieces = face.strata()
+    except ComputationError as exc:
+        if not str(exc).startswith("undecided: "):
+            raise
+        reason = str(exc)[len("undecided: ") :]
+        return [Stratum(key, None, (), None, (), None, None, chart, reason)], [], False, set()
+    return pieces, face.failures, False, {p for member in face.members for p in member.primes}
 
 
 def singular_strata_from_polynomial(

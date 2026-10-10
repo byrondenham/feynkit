@@ -734,6 +734,83 @@ def test_the_curve_of_singular_points_on_a_non_smooth_two_face_is_decided_by_the
     assert curve.method == "quotient chart"
 
 
+def _decided_by_the_quotient_chart(
+    g: sp.Expr, variables: list[sp.Symbol], fibre: list[sp.Symbol], multiplicity: int
+) -> StrataAnalysis:
+    """The strata of the face of the terms free of the fibre variables, whose normal cone is
+    simplicial, not smooth and of the given multiplicity (G is a Laurent polynomial); each piece is decided by the chart.
+    """
+    g = sp.expand(g)
+    exponents = sorted(
+        {
+            tuple(int(term.as_powers_dict().get(v, 0)) for v in variables)
+            for term in sp.Add.make_args(g)
+        }
+    )
+    data = polytope_data(exponents)
+    free = [variables.index(v) for v in fibre]
+    face = [i for i, pt in enumerate(data.points) if all(pt[j] == 0 for j in free)]
+    cone = normal_cone(data, face)
+    assert cone.simplicial and not cone.smooth and cone.multiplicity == multiplicity
+    a = singular_strata_from_polynomial(g, variables, faces=[face], timeout=120)
+    assert a.complete and a.failures == () and a.subdivided == ()
+    assert {s.method for s in a.strata} == {"quotient chart"}
+    assert all(s.reason is None for s in a.strata)
+    return a
+
+
+@requires_singular
+def test_a_cyclic_quotient_of_order_3_gives_a_line_with_one_special_point() -> None:
+    """G = (1 + x + y)^2 + w + (x - 2) z + z^3/w: the face of x and y has a cone spanned by
+    (0, 0, 1, 0) and (0, 0, 1, 3), so the chart is the quotient by a cyclic group of order 3.
+    The singular points are the line 1 + x + y = 0 with mu^T = -2, and the point (2, -3) on
+    it, where the coefficient x - 2 of z vanishes, with mu^T = 0."""
+    x, y, z, w = sp.symbols("x y z w")
+    a = _decided_by_the_quotient_chart(
+        (1 + x + y) ** 2 + w + (x - 2) * z + z**3 / w, [x, y, z, w], [z, w], 3
+    )
+    assert summary(a) == [
+        (1, ["t1 + t2 + 1"], [["t1 + t2 + 1", "t2 + 3"]], -2),
+        (0, ["t1 + t2 + 1", "t2 + 3"], [], 0),
+    ]
+
+
+@requires_singular
+def test_the_quotient_of_order_4_by_two_copies_of_z_mod_2_gives_a_line_with_one_special_point() -> (
+    None
+):
+    """G = (1 + x1 + x2)^2 + z1 z3 + z1 z2 + (x1 - 2) z2 z3 + z1 z2 z3: the face of x1 and x2
+    has a cone spanned by three rays of multiplicity 4, with quotient group (Z/2)^2. The
+    singular points are the line 1 + x1 + x2 = 0 with mu^T = -2, and the point where x1 = 2 on
+    it with mu^T = 0."""
+    x1, x2, z1, z2, z3 = sp.symbols("x1 x2 z1 z2 z3")
+    a = _decided_by_the_quotient_chart(
+        (1 + x1 + x2) ** 2 + z1 * z3 + z1 * z2 + (x1 - 2) * z2 * z3 + z1 * z2 * z3,
+        [x1, x2, z1, z2, z3],
+        [z1, z2, z3],
+        4,
+    )
+    assert summary(a) == [
+        (1, ["t1 + t2 + 1"], [["t1 - 2", "t2 + 3"]], -2),
+        (0, ["t1 - 2", "t2 + 3"], [], 0),
+    ]
+
+
+@requires_singular
+def test_a_special_point_without_a_rational_point_is_computed_over_a_number_field() -> None:
+    """G = (1 + x + y)^2 + w + (x^2 - 2) z + z^3/w, as above but with the coefficient x^2 - 2
+    of z, which vanishes only at the conjugate pair x = +-sqrt(2). The special points are the
+    zeros of t2^2 + 2 t2 - 1 on the line, none rational, with mu^T = 0; the line has -2."""
+    x, y, z, w = sp.symbols("x y z w")
+    a = _decided_by_the_quotient_chart(
+        (1 + x + y) ** 2 + w + (x**2 - 2) * z + z**3 / w, [x, y, z, w], [z, w], 3
+    )
+    assert summary(a) == [
+        (1, ["t1 + t2 + 1"], [["t1 + t2 + 1", "t2**2 + 2*t2 - 1"]], -2),
+        (0, ["t1 + t2 + 1", "t2**2 + 2*t2 - 1"], [], 0),
+    ]
+
+
 # --- subdivision limit and validation ------------------------------------------------------
 
 

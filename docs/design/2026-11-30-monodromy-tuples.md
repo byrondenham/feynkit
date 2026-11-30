@@ -176,7 +176,7 @@ $\rho_k$, and that identification is the one assumption in it.
 ## Tests
 
 From published statements only: at $m = 1$ the Riemann scheme of ${}_2F_1$ (Mat15 (2), p. 3)
-and Mat15's circuit matrices (Thm 2.1, p. 7); Got14's examples at $m = 2, 3$ (Ex. 6.4, p. 13)
+and Mat15's circuit matrices (Thm 2.1, p. 7); Got14's example at $m = 2$ (Ex. 6.4 (i), p. 13)
 against the general formula of Cor. 6.3; the change of basis by $P$ between `"delta"` and
 `"delta_prime"`; the eigenvalues of $M_0$ and $M_k$ (Thm 5.6, Prop. 5.4); the relations above;
 rank $2^m$; irreducibility under GK18 Prop. 2.6, which the algebra dimension $4^m$ modulo $p$

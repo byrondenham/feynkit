@@ -33,12 +33,13 @@ diagram given by its CNickel string.
 20. [Torus point counts](#torus-point-counts)
 21. [Degenerate faces](#degenerate-faces)
 22. [Strata and the stratum sum](#strata-and-the-stratum-sum)
-23. [The benchmark bank](#the-benchmark-bank)
-24. [Conformal and BMS artifact factories](#conformal-and-bms-artifact-factories)
-25. [The database](#the-database)
-26. [Visualisation and export](#visualisation-and-export)
-27. [Standard diagram library](#standard-diagram-library)
-28. [References](#references)
+23. [Monodromy tuples](#monodromy-tuples)
+24. [The benchmark bank](#the-benchmark-bank)
+25. [Conformal and BMS artifact factories](#conformal-and-bms-artifact-factories)
+26. [The database](#the-database)
+27. [Visualisation and export](#visualisation-and-export)
+28. [Standard diagram library](#standard-diagram-library)
+29. [References](#references)
 
 ---
 
@@ -3143,6 +3144,68 @@ print(r.volume, r.master_count, r.total, r.agrees)
 ```
 
 prints `6 4 2 True`.
+
+---
+
+## Monodromy tuples
+
+`feynkit.monodromy` works with tuples of matrices $T_1, \dots, T_k$ of size $n$: the local
+monodromies of a local system on the sphere minus $k$ points, or the images of generators of a
+fundamental group. A `MonodromyTuple` checks the product relation (`product`,
+`satisfies_product_relation`) and commutations (`commute`), and computes Jordan types
+(`jordan_type`), centraliser dimensions, the index of rigidity
+$(2 - k)n^2 + \sum_i \dim Z(T_i)$ (`rigidity_index`), the dimension of the algebra the $T_i$
+generate (`algebra_dimension`, `is_irreducible`), the bilinear forms $Q$ with
+$T_i^TQT'_i = Q$ between two tuples (`invariant_pairings`), and the tuples on an invariant
+subspace and on the quotient by it (`restriction`, `quotient`). Indices are 0-based, and
+`product` multiplies in the order it is given, so a relation is stated in the convention of its
+source.
+
+The arithmetic is exact, in a prime field. Eigenvalues are roots of unity $e^{\pi ix}$ with $x$
+rational; for the common denominator $d$ of the exponents, `RootOfUnityField.for_exponents`
+picks a prime $p \equiv 1 \bmod 2d$ below $2^{29}$ and a primitive $2d$-th root of unity
+$\zeta$ in $\mathbb{F}_p$, and maps $e^{\pi ix}$ to $\zeta^{xd}$. Reduction modulo $p$ can only
+lower ranks, and does so at finitely many primes. So an algebra dimension of $n^2$ modulo $p$
+proves irreducibility in characteristic zero; centraliser dimensions and the index of rigidity
+modulo $p$ are upper bounds; and a relation that fails modulo $p$ fails over $\mathbb{C}$, while
+one that holds is evidence. `at_primes` repeats a computation at several primes and reports
+whether the values agree. Without python-flint (the `backends` extra), tuples of size above 8
+give a `ComputationError` whose message starts with "undecided: ".
+
+`lauricella_fc_monodromy(a, b, c)` returns the circuit matrices of the system of Lauricella's
+$F_C$ in $m = $ `len(c)` variables, rank $2^m$, along the loops $\rho_0, \rho_1, \dots,
+\rho_m$ of Goto (arXiv:1403.1654): $\rho_k$ turns $x_k = 0$ and $\rho_0$ turns the
+hypersurface $R(x) = 0$. `basis="delta"` (the default) gives Goto's Cor. 5.5 and 5.9 in his
+basis of twisted cycles, `"delta_prime"` his Cor. 6.3, and `"gk18"` Prop. 2.5 of Goto and Koike
+(arXiv:1807.10890); the first and last come with their printed intersection matrices. The
+parameters must satisfy the conditions of the source, and a `ValidationError` names the one that
+fails. The design note `docs/design/2026-11-30-monodromy-tuples.md` compares the conventions.
+
+```python
+from fractions import Fraction as F
+
+from feynkit.monodromy import at_primes, lauricella_fc_monodromy
+
+fc = lauricella_fc_monodromy(F(1, 5), F(2, 9), [F(1, 7), F(2, 11)])
+t = fc.generators
+print(t.size, t.length)  # 4 3: rank 2^m, the matrices of rho_0, rho_1, rho_2
+print(fc.subsets)  # ((), (1,), (2,), (1, 2)): the order of the basis
+print(t.jordan_type(0).shape())  # ((Fraction(0, 1), (1, 1, 1)), (Fraction(2789, 3465), (1,)))
+print(t.commute(1, 2), t.product([0, 1, 0, 1]) == t.product([1, 0, 1, 0]))  # True True
+print(t.is_irreducible())  # True: a proof, since the algebra has dimension 16 modulo p
+
+
+def dimension(field):
+    g = lauricella_fc_monodromy(F(1, 5), F(2, 9), [F(1, 7), F(2, 11)], field=field)
+    return g.generators.algebra_dimension()
+
+
+print(at_primes(dimension, [F(2, 5), F(4, 9), F(2, 7), F(4, 11)]).agree)  # True
+```
+
+`shape()` lists each eigenvalue as the exponent $x \in [0, 2)$ of $e^{\pi ix}$ with its block
+sizes. $\rho_0$ has the eigenvalue $1$ with multiplicity 3 and the eigenvalue
+$-e^{2\pi i(c_1 + c_2 - a - b)}$, as Goto's Thm 5.6 says.
 
 ---
 

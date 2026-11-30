@@ -171,6 +171,19 @@
 
 ### Added
 
+- `feynkit.monodromy`, exact arithmetic on monodromy tuples. `RootOfUnityField` maps the roots
+  of unity $e^{\pi ix}$, $x$ rational, into a prime field $\mathbb{F}_p$ with
+  $p \equiv 1 \bmod 2d$. `MonodromyTuple` checks product relations and commutations and computes
+  Jordan types, centraliser dimensions, the index of rigidity, the dimension of the algebra
+  generated (so irreducibility, which an algebra of dimension $n^2$ modulo $p$ proves in
+  characteristic zero), invariant pairings between two tuples, and restrictions to and quotients
+  by invariant subspaces. `at_primes` repeats a computation at several primes and compares the
+  values. python-flint is used when installed; without it tuples of size above 8 are undecided.
+  `lauricella_fc_monodromy` returns the circuit matrices of Lauricella's $F_C$ in $m$ variables
+  in Goto's two bases (arXiv:1403.1654, Cor. 5.5, 5.9 and 6.3) and in that of Goto and Koike
+  (arXiv:1807.10890, Prop. 2.5), with the printed intersection matrices. See the design note
+  `docs/design/2026-11-30-monodromy-tuples.md` and the guide section "Monodromy tuples".
+
 - `feynkit.bank`, a bank of integral families with the numbers published for them, for checking
   feynkit against the literature. A family is a TOML file under `feynkit/bank/data/`, a `graph`, a
   `polynomial` or a `reference`, with exact points and published data; `sources.toml` lists the

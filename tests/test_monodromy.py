@@ -552,3 +552,29 @@ def test_fc_m4(basis: str) -> None:
     assert t.size == 16
     _check_relations(t, 4)
     assert t.algebra_dimension() == 256
+
+
+def test_guide_example_prints_what_the_guide_says(capsys: pytest.CaptureFixture[str]) -> None:
+    from pathlib import Path
+
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "guide.md").read_text(encoding="utf-8")
+    heading = "## Monodromy tuples"
+    assert heading in guide
+    code = guide.split(heading, 1)[1].split("```python\n", 1)[1].split("```", 1)[0]
+    exec(compile(code, "docs/guide.md", "exec"), {})
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "4 3",
+        "((), (1,), (2,), (1, 2))",
+        "((Fraction(0, 1), (1, 1, 1)), (Fraction(2789, 3465), (1,)))",
+        "True True",
+        "True",
+        "True",
+    ]
+    # Each print carries a comment that starts with what it prints.
+    comments = [
+        line.split("#", 1)[1].strip() for line in code.splitlines() if line.startswith("print(")
+    ]
+    assert len(comments) == len(out)
+    for comment, line in zip(comments, out, strict=True):
+        assert comment == line or comment.startswith(line + ":")

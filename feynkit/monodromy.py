@@ -7,6 +7,8 @@ generators of a fundamental group. :class:`MonodromyTuple` checks the product re
 commutations, and computes Jordan types, centraliser dimensions, the index of rigidity
 (2 - k) n^2 + sum_i dim Z(T_i), the dimension of the algebra the T_i generate, invariant
 pairings between two tuples, and the tuples on an invariant subspace and on the quotient by it.
+:func:`lauricella_fc_monodromy` gives the circuit matrices of Lauricella's F_C as Goto
+(arXiv:1403.1654) and Goto and Koike (arXiv:1807.10890) print them.
 
 The field
 ---------

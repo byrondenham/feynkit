@@ -127,6 +127,14 @@ from feynkit.landau import (
     one_loop_landau_surfaces_by_type,
     one_loop_principal_a_determinant,
 )
+from feynkit.monodromy import (
+    JordanBlocks,
+    JordanType,
+    MonodromyTuple,
+    PrimeComparison,
+    RootOfUnityField,
+    at_primes,
+)
 from feynkit.normal_forms import PairingMatrixResult
 from feynkit.parametrisations import ParametrisationResult
 from feynkit.polytope import Facet, PolytopeData, polytope_data
@@ -223,4 +231,11 @@ __all__ = [
     "FaceDegeneracy",
     "face_degeneracy",
     "face_degeneracy_from_polynomial",
+    # Monodromy tuples
+    "JordanBlocks",
+    "JordanType",
+    "MonodromyTuple",
+    "PrimeComparison",
+    "RootOfUnityField",
+    "at_primes",
 ]

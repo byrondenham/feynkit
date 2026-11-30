@@ -206,3 +206,15 @@ def test_design_note_names_its_sources() -> None:
     text = note.read_text(encoding="utf-8")
     for key in ("1612.06637", "2108.05310", "DLMF"):
         assert key in text
+
+
+def test_guide_example_prints_what_the_guide_says(capsys: pytest.CaptureFixture[str]) -> None:
+    guide = Path(__file__).resolve().parents[1] / "docs" / "guide.md"
+    section = guide.read_text(encoding="utf-8").split(
+        "\n## Lauricella $F_C$ and the banana integral\n", 1
+    )[1]
+    section = section.split("\n## ", 1)[0]
+    code = section.split("```python\n", 1)[1].split("```", 1)[0]
+    expected = section.split("prints\n\n```\n", 1)[1].split("```", 1)[0]
+    exec(compile(code, "docs/guide.md", "exec"), {})
+    assert capsys.readouterr().out == expected

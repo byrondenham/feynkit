@@ -3209,6 +3209,54 @@ $-e^{2\pi i(c_1 + c_2 - a - b)}$, as Goto's Thm 5.6 says.
 
 ---
 
+## Lauricella $F_C$ and the banana integral
+
+`feynkit.lauricella` evaluates Lauricella's function
+$$F_C(a, b; c; x) = \sum_{n} (a)_{|n|}(b)_{|n|} \prod_k \frac{x_k^{n_k}}{(c_k)_{n_k}\, n_k!}$$
+and the $L$-loop banana integral
+$$I = \int \prod_{l=1}^L \frac{d^D k_l}{\pi^{D/2}} \prod_{i=1}^{L+1} (q_i^2 + m_i^2)^{-\nu_i}$$
+at Euclidean external momentum $p$, with $s = D/2$, in two ways that share no code. Everything is
+floating point at the stated number of digits, with an error estimate that is a heuristic; agreement of
+the two is evidence for the published formula, not a proof. The formulas, sources and conditions are in
+`docs/design/2026-11-30-lauricella-fc.md`.
+
+`lauricella_fc(a, b, c, x, precision=30)` sums the series in its region $\sum_k \sqrt{|x_k|} < 1$ and
+returns an `FcValue` with the `value`, the `degree` used and an `error` estimate. Points outside the
+region and a $c_k$ that is a non-positive integer raise `ValidationError`. `banana_series(nu, masses, p, s)`
+adds the $2^N - 1$ terms of the $F_C$ formula of Kalmykov and Kniehl (arXiv:1612.06637, Eq. (2.9)) and
+Bönisch et al. (arXiv:2108.05310, Eq. (5.18)); it needs $\sum m_k < p$ and $\nu_k - s \notin \mathbb Z$.
+`banana_bessel` takes the same arguments and integrates
+$2^{-s}p^{1-s}\int_0^\infty x^s J_{s-1}(px)\prod_i \frac{2}{\Gamma(\nu_i)}\big(\frac{x}{2m_i}\big)^{\nu_i - s}
+K_{\nu_i - s}(m_i x)\,dx$, for any $p > 0$ where the integral converges at $x = 0$. `banana_terms` returns the
+terms (`subset`, `coefficient`, `exponents`, `a`, `b`, `c`, `fc`, `value`) for inspection.
+
+```python
+from mpmath import mp
+
+from feynkit.lauricella import banana_bessel, banana_series, banana_terms, lauricella_fc
+
+r = lauricella_fc("0.3", "1.7", ["2.4"], ["-0.6"], precision=20)
+print(mp.nstr(r.value, 15), r.degree)
+
+nu, masses, p, s = ["0.7", "0.93", "1.12"], ["1", "1.3", "0.8"], "15.5", "0.41"
+a = banana_series(nu, masses, p, s, precision=15)
+b = banana_bessel(nu, masses, p, s, precision=15)
+print(mp.nstr(a.value, 12), mp.nstr(b.value, 12))
+print(abs(a.value - b.value) < 1e-13 * abs(b.value), len(banana_terms(nu, masses, p, s)))
+```
+
+prints
+
+```
+0.901242918121753 128
+0.0778500757181 0.0778500757181
+True 7
+```
+
+The integral takes tens of seconds at 24 digits and about 10 s at 15; the series takes a few milliseconds.
+
+---
+
 ## The benchmark bank
 
 `feynkit.bank` holds integral families together with the numbers that papers have published for

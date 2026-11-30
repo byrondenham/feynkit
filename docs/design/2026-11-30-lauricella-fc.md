@@ -80,8 +80,8 @@ matter since $F_C$ is symmetric in them; its $c_i = 1 + (-1)^{j_i + 1}(\delta_i 
 are the same. Its $\tilde I$ is a different normalisation. A test (`test_banana_series_matches_the_printed_form_of_bdfkn`) compares term by term, at
 $\epsilon = 0.23$ and $\delta = (0,0,0)$, $(1,0,2)$, that each of the 7 terms of Eq. (5.18) (the term with $j = 0$ vanishes) divided by the
 corresponding term above is one constant, $\prod_i \Gamma(\nu_i)/\Gamma(\nu - Ls)$, $\nu - Ls = 1 + L\epsilon + \delta$,
-so $\tilde I = [\prod_i \Gamma(\nu_i)/\Gamma(\nu - Ls)]\, I$. That is the integral over Feynman parameters
-without the Gamma factors, consistent with the Feynman-parameter form of BDFKN, Eq. (3.36), in which no Gamma factors stand in front. The sign factor $(-1)^{\delta + \delta\cdot j}$ of Eq. (5.18) is a sign only for integer $\delta_i$, which the
+so $\tilde I = [\prod_i \Gamma(\nu_i)/\Gamma(\nu - Ls)]\, I$. This is the normalisation of a Feynman-parameter integral without Gamma prefactors, as BDFKN Eq. (3.36) prints one; I have
+not checked that their $\tilde I$ is exactly that integral, only the constant found numerically. The sign factor $(-1)^{\delta + \delta\cdot j}$ of Eq. (5.18) is a sign only for integer $\delta_i$, which the
 test used; for non-integer $\delta_i$ the printed exponent is not defined, and the formula above is the one
 used.
 

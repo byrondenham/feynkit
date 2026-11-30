@@ -171,7 +171,9 @@ and a commutation of two words holds for the matrices in either order of composi
 be checked on the matrices without settling the convention. Ter18 builds its generators from a
 Salvetti complex and does not compare them with Got14's loops. The test reads its $\Gamma_0$ as
 Got14's $\rho_0$, which is what the relations need up to conjugation by a word in the commuting
-$\rho_k$, and that identification is the one assumption in it.
+$\rho_k$, and its $\Gamma_k$ as Got14's $\rho_k$. Those two identifications are assumptions, so
+for the relations that only Ter18 states the test is a consistency check and not a citation. It is
+still a strong one: they are commutations of reflections that a transcription error would break.
 
 ## Tests
 

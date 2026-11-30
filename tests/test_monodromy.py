@@ -419,7 +419,10 @@ def test_fc_eigenvalues(basis: str, m: int) -> None:
 @pytest.mark.parametrize("m", [2, 3])
 def test_fc_relations(basis: str, m: int) -> None:
     # Got14 Thm 5.2 (p. 8) and Ter18 Thm 1.1 (p. 3); every relation is a commutation, so it
-    # holds for the matrices in either order of composition.
+    # holds for the matrices in either order of composition. Ter18 does not compare its
+    # generators with Got14's loops: this test reads Ter18's Gamma_0 as Got14's rho_0 and its
+    # Gamma_k as rho_k, so for Ter18's extra relations it is a consistency check, not a
+    # citation.
     t = fc(m, basis).generators
     _check_relations(t, m)
 

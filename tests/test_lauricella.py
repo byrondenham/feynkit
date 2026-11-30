@@ -218,3 +218,42 @@ def test_guide_example_prints_what_the_guide_says(capsys: pytest.CaptureFixture[
     expected = section.split("prints\n\n```\n", 1)[1].split("```", 1)[0]
     exec(compile(code, "docs/guide.md", "exec"), {})
     assert capsys.readouterr().out == expected
+
+
+@pytest.mark.parametrize("delta", [(0, 0, 0), (1, 0, 2)])
+def test_banana_series_matches_the_printed_form_of_bdfkn(delta: tuple[int, int, int]) -> None:
+    """Eq. (5.18) of arXiv:2108.05310 in Euclidean kinematics, term by term, up to its normalisation."""
+    with mp.workdps(40):
+        eps = mp.mpf("0.23")
+        s = 1 - eps
+        nu = [1 + d for d in delta]
+        masses = [mp.mpf(1), mp.mpf("1.3"), mp.mpf("0.8")]
+        p = 5 * mp.fsum(masses)
+        y = [(m / p) ** 2 for m in masses]
+        n_prop, loops, dl = 3, 2, sum(delta)
+        total = mp.mpf(0)
+        for j in itertools.product([0, 1], repeat=n_prop):
+            jj, dj = sum(j), sum(d * x for d, x in zip(delta, j, strict=True))
+            if jj == 0:
+                continue  # 1/Gamma(-j eps) = 0
+            coeff = (
+                mp.mpf(-1) ** (loops + 1)
+                / mp.gamma(1 + loops * eps + dl)
+                * (1 / p**2) ** (1 + loops * eps + dl)
+            )
+            coeff *= mp.mpf(-1) ** (jj + dl + dj)
+            coeff *= mp.gamma(-eps) ** n_prop * mp.gamma(1 + eps) ** n_prop
+            coeff *= mp.gamma(1 + jj * eps + dj) * mp.gamma(1 + (jj - 1) * eps + dj)
+            coeff /= mp.gamma(-jj * eps) * mp.gamma(1 + jj * eps)
+            c = [1 + (-1) ** (j[i] + 1) * (delta[i] + eps) for i in range(n_prop)]
+            for ci in c:
+                coeff /= mp.gamma(ci)
+            for i in range(n_prop):
+                coeff *= y[i] ** ((j[i] - 1) * (delta[i] + eps))
+            fc = lauricella_fc(
+                1 + jj * eps + dj, 1 + (jj - 1) * eps + dj, c, [-v for v in y], precision=30
+            )
+            total += coeff * fc.value
+        ref = banana_series([str(v) for v in nu], masses, p, s, precision=30).value
+        scale = mp.fprod(mp.gamma(v) for v in nu) / mp.gamma(1 + loops * eps + dl)
+        assert _rel(total, ref * scale) < mp.mpf(10) ** -25

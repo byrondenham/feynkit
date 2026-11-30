@@ -77,8 +77,8 @@ for $i \in J$ and $j_i = 1$ for $i \in R$, in the variable $-1/p^2$ of Minkowski
 signature, so that $p^2_{\mathrm{M}} = -p^2$ here. Its parameters $1 + j\epsilon + \delta\cdot j$ and
 $1 + (j-1)\epsilon + \delta\cdot j$ are $b$ and $a$ above, in the other order, which does not
 matter since $F_C$ is symmetric in them; its $c_i = 1 + (-1)^{j_i + 1}(\delta_i + \epsilon)$
-are the same. Its $\tilde I$ is a different normalisation: I tested term by term, at
-$\epsilon = 0.23$ and $\delta = (0,0,0)$, $(1,0,2)$, that each of the 7 terms of Eq. (5.18) divided by the
+are the same. Its $\tilde I$ is a different normalisation. A test (`test_banana_series_matches_the_printed_form_of_bdfkn`) compares term by term, at
+$\epsilon = 0.23$ and $\delta = (0,0,0)$, $(1,0,2)$, that each of the 7 terms of Eq. (5.18) (the term with $j = 0$ vanishes) divided by the
 corresponding term above is one constant, $\prod_i \Gamma(\nu_i)/\Gamma(\nu - Ls)$, $\nu - Ls = 1 + L\epsilon + \delta$,
 so $\tilde I = [\prod_i \Gamma(\nu_i)/\Gamma(\nu - Ls)]\, I$. That is the integral over Feynman parameters
 without the Gamma factors, consistent with the Feynman-parameter form of BDFKN, Eq. (3.36), in which no Gamma factors stand in front. The sign factor $(-1)^{\delta + \delta\cdot j}$ of Eq. (5.18) is a sign only for integer $\delta_i$, which the
@@ -99,8 +99,8 @@ Where the code goes beyond what is printed:
    with BDFKN supports for integer $\delta_i$. KK prints $(-z_j)^{C_j}$, where the residue of its
    Eq. (2.1) gives $z_j^{C_j}$; I read the printed phase as a convention and do not claim it.
 3. **Printed irregularities in Eq. (2.9).** The term printed with the sum over $b$ has a parameter $C_n$ with no
-   definition, and the printed $|J| = 1$ term has the index $k$ in $1 - C_k$ where the list is over
-   the indices other than $j$. The code does not use those lines; it uses the pattern of the first lines,
+   definition, and the printed $|J| = 1$ term ends its parameter list with $1 - C_k$, a lower-case $k$
+   where the list runs to $K$. The code does not use those lines; it uses the pattern of the first lines,
    which is the one that agrees numerically.
 
 Conditions, all checked: $\sum_k m_k < p$; $\nu_k - s \notin \mathbb Z$ (the poles of
@@ -169,8 +169,10 @@ plus the Bessel-asymptotic envelope of the integrand at $X$ divided by $\sum m_i
   $m = (1, 1.3, 0.8, 1.1)$; $N = 5, 6$ in the `slow` tier; an equal-mass point with integer powers $(1, 1, 2)$ and
   $s = 0.37$; the structure of the terms (count, $a$, $b$, which exponents are non-zero); every condition of the
   two functions; the integral evaluated where the series is refused ($p < \sum m_i$).
-- The prototype comparison (not in the repository) gave relative differences of about $10^{-27}$ for
-  $N = 1, \dots, 6$ at 30 digits.
+- A transcription of BDFKN Eq. (5.18) agrees with `banana_series` up to the constant $\prod_i\Gamma(\nu_i)/\Gamma(\nu - Ls)$ to
+  $10^{-25}$, for $\delta = (0,0,0)$ and $(1,0,2)$ at $\epsilon = 0.23$.
+- At 24 digits the two routes agree to $5.7\times10^{-25}$, $5.5\times10^{-25}$ and $3.6\times10^{-25}$ for $N = 2, 3, 4$ (the
+  tests ask for $10^{-20}$ at 22 digits, to keep their run time down; the integral takes about 30 s per call), and the $N = 5, 6$ tests pass in the slow tier.
 
 These are floating-point checks at the stated digits. They do not show the formulas for resonant parameters,
 for $\nu_k - s \in \mathbb Z$, or for $p$ in the region where the series fails to converge.

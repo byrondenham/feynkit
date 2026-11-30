@@ -3223,8 +3223,10 @@ the two is evidence for the published formula, not a proof. The formulas, source
 `lauricella_fc(a, b, c, x, precision=30)` sums the series in its region $\sum_k \sqrt{|x_k|} < 1$ and
 returns an `FcValue` with the `value`, the `degree` used and an `error` estimate. Points outside the
 region and a $c_k$ that is a non-positive integer raise `ValidationError`. `banana_series(nu, masses, p, s)`
-adds the $2^N - 1$ terms of the $F_C$ formula of Kalmykov and Kniehl (arXiv:1612.06637, Eq. (2.9)) and
-Bönisch et al. (arXiv:2108.05310, Eq. (5.18)); it needs $\sum m_k < p$ and $\nu_k - s \notin \mathbb Z$.
+adds the $2^N - 1$ terms of the $F_C$ expansion of Brunello, Flieger, Goto, Matsubara-Heo and Takayama
+(arXiv:2611.27546, Thm 5.2, Eqs. (5.1), (5.9), (5.10), pp. 13 and 16), which also appeared in
+Bönisch et al. (arXiv:2108.05310, Eq. (5.18)) and in the sunrise case in Kalmykov and Kniehl
+(arXiv:1612.06637, Eq. (2.9)); it needs $\sum m_k < p$ and $\nu_k - s \notin \mathbb Z$.
 `banana_bessel` takes the same arguments and integrates
 $2^{-s}p^{1-s}\int_0^\infty x^s J_{s-1}(px)\prod_i \frac{2}{\Gamma(\nu_i)}\big(\frac{x}{2m_i}\big)^{\nu_i - s}
 K_{\nu_i - s}(m_i x)\,dx$, for any $p > 0$ where the integral converges at $x = 0$. `banana_terms` returns the
@@ -3238,22 +3240,22 @@ from feynkit.lauricella import banana_bessel, banana_series, banana_terms, lauri
 r = lauricella_fc("0.3", "1.7", ["2.4"], ["-0.6"], precision=20)
 print(mp.nstr(r.value, 15), r.degree)
 
-nu, masses, p, s = ["0.7", "0.93", "1.12"], ["1", "1.3", "0.8"], "15.5", "0.41"
-a = banana_series(nu, masses, p, s, precision=15)
-b = banana_bessel(nu, masses, p, s, precision=15)
-print(mp.nstr(a.value, 12), mp.nstr(b.value, 12))
-print(abs(a.value - b.value) < 1e-13 * abs(b.value), len(banana_terms(nu, masses, p, s)))
+nu, masses, p, s = ["0.7", "0.93"], ["1", "1.3"], "6", "0.41"
+a = banana_series(nu, masses, p, s, precision=10)
+b = banana_bessel(nu, masses, p, s, precision=10)
+print(mp.nstr(a.value, 8), mp.nstr(b.value, 8))
+print(abs(a.value - b.value) < 1e-8 * abs(b.value), len(banana_terms(nu, masses, p, s)))
 ```
 
 prints
 
 ```
 0.901242918121753 128
-0.0778500757181 0.0778500757181
-True 7
+0.14913971 0.14913971
+True 3
 ```
 
-The integral takes tens of seconds at 24 digits and about 10 s at 15; the series takes a few milliseconds.
+The series takes milliseconds. The integral takes a few seconds at 10 digits and about 30 s at 24.
 
 ---
 

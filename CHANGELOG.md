@@ -188,10 +188,11 @@
   convolving the one-variable sequences, and returns the value, the degree used and an error estimate;
   it raises `ValidationError` outside the region or for a $c_k$ that is a non-positive integer.
   `banana_series(nu, masses, p, s)` evaluates the $L$-loop banana integral at Euclidean $p$ and
-  $s = D/2$ as the sum of $2^N - 1$ $F_C$ terms (Kalmykov and Kniehl, arXiv:1612.06637, Eq. (2.9);
-  Bönisch et al., arXiv:2108.05310, Eq. (5.18)), valid for $\sum m_k < p$, and `banana_bessel` as the
+  $s = D/2$ as the sum of $2^N - 1$ $F_C$ terms (Brunello et al., arXiv:2611.27546, Thm 5.2, Eq. (5.9);
+  earlier Bönisch et al., arXiv:2108.05310, Eq. (5.18), and Kalmykov and Kniehl, arXiv:1612.06637,
+  Eq. (2.9)), valid for $\sum m_k < p$, and `banana_bessel` as the
   one-dimensional Bessel integral of position space. `banana_terms` returns the terms, with their
-  subset, coefficient, exponents and $F_C$ parameters. The checks are floating point at stated digits,
+  subset, coefficient, exponents and $F_C$ parameters. `lauricella_fc` raises its working precision when the terms cancel. The checks are floating point at stated digits,
   not proofs. See `docs/design/2026-11-30-lauricella-fc.md`.
 - `feynkit.bank`, a bank of integral families with the numbers published for them, for checking
   feynkit against the literature. A family is a TOML file under `feynkit/bank/data/`, a `graph`, a

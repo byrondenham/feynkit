@@ -127,6 +127,15 @@ from feynkit.landau import (
     one_loop_landau_surfaces_by_type,
     one_loop_principal_a_determinant,
 )
+from feynkit.lauricella import (
+    BananaTerm,
+    BananaValue,
+    FcValue,
+    banana_bessel,
+    banana_series,
+    banana_terms,
+    lauricella_fc,
+)
 from feynkit.monodromy import (
     JordanBlocks,
     JordanType,
@@ -242,4 +251,12 @@ __all__ = [
     "RootOfUnityField",
     "at_primes",
     "lauricella_fc_monodromy",
+    # Lauricella F_C and the banana integral
+    "BananaTerm",
+    "BananaValue",
+    "FcValue",
+    "banana_bessel",
+    "banana_series",
+    "banana_terms",
+    "lauricella_fc",
 ]

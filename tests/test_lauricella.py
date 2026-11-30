@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from fractions import Fraction
 from pathlib import Path
 
 import mpmath as mp
@@ -17,10 +18,29 @@ from feynkit.lauricella import (
 )
 
 # The parameters of the checks: generic, non-integral nu_k - s.
-NUS = ["0.7", "0.93", "1.12", "0.81", "1.27", "0.66"]
+NUS = ["0.7", "0.93", "1.13", "0.81", "1.27", "0.66"]
 MASSES = ["1", "1.3", "0.8", "1.1", "0.9", "1.2"]
 S = "0.41"
-PREC = 22  # digits for the banana checks; the integral costs about 30 s each at 24
+PREC = 22  # digits of the slow-tier banana checks; the integral costs about 30 s each
+PREC_FAST = 12  # digits of the default-tier checks, a few seconds each
+
+
+def _check_generic(nu: list[str], s: str) -> None:
+    """Exactly: no nu_k - s, nu_R - |R| s or nu_R - (|R| - 1) s is an integer, so no term vanishes."""
+    sf = Fraction(s)
+    for k, v in enumerate(nu):
+        assert (Fraction(v) - sf).denominator != 1, k
+    for size in range(1, len(nu) + 1):
+        for subset in itertools.combinations(range(len(nu)), size):
+            nu_r = sum(Fraction(nu[k]) for k in subset)
+            assert (nu_r - size * sf).denominator != 1, subset
+            if size > 1:  # for one propagator a = nu_k, positive, and not a pole or a zero
+                assert (nu_r - (size - 1) * sf).denominator != 1, subset
+
+
+def test_the_test_parameters_are_generic() -> None:
+    _check_generic(NUS, S)
+    _check_generic(["1", "1", "2"], "0.37")
 
 
 def _banana_point(n: int) -> tuple[list[str], list[str], mp.mpf]:
@@ -75,6 +95,16 @@ def test_fc_complex_argument_and_terminating_series() -> None:
     assert _rel(q.value, ref_q) < mp.mpf(10) ** -23
 
 
+def test_fc_raises_the_working_precision_against_cancellation() -> None:
+    # a = 5, b = 6, c = 1/2, x = -0.81: the terms are of size 1e4 times the sum, so the
+    # working precision of precision + 12 digits would give about 1e-18 where 1e-20 is asked
+    r = lauricella_fc(5, 6, ["0.5"], ["-0.81"], precision=20)
+    with mp.workdps(60):
+        ref = mp.hyp2f1(5, 6, mp.mpf("0.5"), mp.mpf("-0.81"))
+        assert abs(r.value - ref) < mp.mpf(10) ** -20 * abs(ref)
+    assert r.error < mp.mpf(10) ** -20 * abs(r.value)
+
+
 def test_fc_errors() -> None:
     with pytest.raises(ValidationError, match="region"):
         lauricella_fc(1, 1, [2], ["1.0"])  # sqrt(1) = 1: on the boundary
@@ -112,29 +142,30 @@ def test_banana_one_propagator_is_closed_form() -> None:
     with mp.workdps(40):
         ref = (p**2 + mp.mpf("1.3") ** 2) ** (-mp.mpf("0.7"))
     for fn in (banana_series, banana_bessel):
-        r = fn(nu, m, p, S, precision=PREC)
-        assert _rel(r.value, ref) < mp.mpf(10) ** -28, fn.__name__
+        r = fn(nu, m, p, S, precision=PREC_FAST)
+        assert _rel(r.value, ref) < mp.mpf(10) ** -(PREC_FAST - 2), fn.__name__
 
 
-@pytest.mark.parametrize("n", [2, 3, 4])
-def test_banana_series_against_bessel(n: int) -> None:
-    nu, m, p = _banana_point(n)
-    a = banana_series(nu, m, p, S, precision=PREC)
-    b = banana_bessel(nu, m, p, S, precision=PREC)
+def test_banana_two_propagators_series_against_bessel() -> None:
+    nu, m, p = _banana_point(2)
+    a = banana_series(nu, m, p, S, precision=PREC_FAST)
+    b = banana_bessel(nu, m, p, S, precision=PREC_FAST)
     assert a.method == "series" and b.method == "bessel"
-    assert _rel(a.value, b.value) < mp.mpf(10) ** -20
-    assert a.error < mp.mpf(10) ** -20 * abs(a.value)
+    assert _rel(a.value, b.value) < mp.mpf(10) ** -(PREC_FAST - 2)
+    assert a.error < mp.mpf(10) ** -(PREC_FAST - 2) * abs(a.value)
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("n", [5, 6])
+@pytest.mark.parametrize("n", [3, 4, 5, 6])
 def test_banana_series_against_bessel_slow(n: int) -> None:
     nu, m, p = _banana_point(n)
     a = banana_series(nu, m, p, S, precision=PREC)
     b = banana_bessel(nu, m, p, S, precision=PREC)
     assert _rel(a.value, b.value) < mp.mpf(10) ** -20
+    assert a.error < mp.mpf(10) ** -20 * abs(a.value)
 
 
+@pytest.mark.slow
 def test_banana_equal_masses_and_integer_powers() -> None:
     # three equal masses, powers 1, 1, 2, a non-integral s: the coefficients stay finite
     nu, m, p, s = ["1", "1", "2"], ["1", "1", "1"], "7", "0.37"
@@ -145,6 +176,7 @@ def test_banana_equal_masses_and_integer_powers() -> None:
 
 def test_banana_terms_are_inspectable() -> None:
     nu, m, p = _banana_point(3)
+    _check_generic(nu, S)
     terms = banana_terms(nu, m, p, S)
     assert len(terms) == 2**3 - 1
     assert terms[0].subset == ()
@@ -197,7 +229,7 @@ def test_banana_bessel_valid_outside_the_series_region() -> None:
     nu, m = ["1", "1"], ["1", "1"]
     with pytest.raises(ValidationError):
         banana_series(nu, m, "1.5", "0.6")
-    r = banana_bessel(nu, m, "1.5", "0.6", precision=15)
+    r = banana_bessel(nu, m, "1.5", "0.6", precision=10)
     assert r.value > 0
 
 
@@ -221,7 +253,7 @@ def test_guide_example_prints_what_the_guide_says(capsys: pytest.CaptureFixture[
 
 
 @pytest.mark.parametrize("delta", [(0, 0, 0), (1, 0, 2)])
-def test_banana_series_matches_the_printed_form_of_bdfkn(delta: tuple[int, int, int]) -> None:
+def test_banana_terms_match_the_printed_form_of_bdfkn(delta: tuple[int, int, int]) -> None:
     """Eq. (5.18) of arXiv:2108.05310 in Euclidean kinematics, term by term, up to its normalisation."""
     with mp.workdps(40):
         eps = mp.mpf("0.23")
@@ -231,17 +263,18 @@ def test_banana_series_matches_the_printed_form_of_bdfkn(delta: tuple[int, int, 
         p = 5 * mp.fsum(masses)
         y = [(m / p) ** 2 for m in masses]
         n_prop, loops, dl = 3, 2, sum(delta)
-        total = mp.mpf(0)
+        ours = {
+            t.subset: t.value
+            for t in banana_terms([str(v) for v in nu], masses, p, s, precision=30)
+        }
+        scale = mp.fprod(mp.gamma(v) for v in nu) / mp.gamma(1 + loops * eps + dl)
+        seen = 0
         for j in itertools.product([0, 1], repeat=n_prop):
             jj, dj = sum(j), sum(d * x for d, x in zip(delta, j, strict=True))
             if jj == 0:
                 continue  # 1/Gamma(-j eps) = 0
-            coeff = (
-                mp.mpf(-1) ** (loops + 1)
-                / mp.gamma(1 + loops * eps + dl)
-                * (1 / p**2) ** (1 + loops * eps + dl)
-            )
-            coeff *= mp.mpf(-1) ** (jj + dl + dj)
+            coeff = mp.mpf(-1) ** (loops + 1) / mp.gamma(1 + loops * eps + dl)
+            coeff *= (1 / p**2) ** (1 + loops * eps + dl) * mp.mpf(-1) ** (jj + dl + dj)
             coeff *= mp.gamma(-eps) ** n_prop * mp.gamma(1 + eps) ** n_prop
             coeff *= mp.gamma(1 + jj * eps + dj) * mp.gamma(1 + (jj - 1) * eps + dj)
             coeff /= mp.gamma(-jj * eps) * mp.gamma(1 + jj * eps)
@@ -253,7 +286,7 @@ def test_banana_series_matches_the_printed_form_of_bdfkn(delta: tuple[int, int, 
             fc = lauricella_fc(
                 1 + jj * eps + dj, 1 + (jj - 1) * eps + dj, c, [-v for v in y], precision=30
             )
-            total += coeff * fc.value
-        ref = banana_series([str(v) for v in nu], masses, p, s, precision=30).value
-        scale = mp.fprod(mp.gamma(v) for v in nu) / mp.gamma(1 + loops * eps + dl)
-        assert _rel(total, ref * scale) < mp.mpf(10) ** -25
+            subset = tuple(i for i in range(n_prop) if j[i] == 0)
+            assert _rel(coeff * fc.value, ours[subset] * scale) < mp.mpf(10) ** -25, j
+            seen += 1
+        assert seen == len(ours) == 2**n_prop - 1

@@ -130,10 +130,12 @@ from feynkit.landau import (
 from feynkit.monodromy import (
     JordanBlocks,
     JordanType,
+    LauricellaFCMonodromy,
     MonodromyTuple,
     PrimeComparison,
     RootOfUnityField,
     at_primes,
+    lauricella_fc_monodromy,
 )
 from feynkit.normal_forms import PairingMatrixResult
 from feynkit.parametrisations import ParametrisationResult
@@ -234,8 +236,10 @@ __all__ = [
     # Monodromy tuples
     "JordanBlocks",
     "JordanType",
+    "LauricellaFCMonodromy",
     "MonodromyTuple",
     "PrimeComparison",
     "RootOfUnityField",
     "at_primes",
+    "lauricella_fc_monodromy",
 ]

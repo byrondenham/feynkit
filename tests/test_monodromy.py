@@ -9,10 +9,13 @@ import pytest
 from feynkit import monodromy
 from feynkit.core.exceptions import ComputationError, ValidationError
 from feynkit.monodromy import (
+    FC_BASES,
     PURE_PYTHON_MAX_SIZE,
+    LauricellaFCMonodromy,
     MonodromyTuple,
     RootOfUnityField,
     at_primes,
+    lauricella_fc_monodromy,
 )
 
 flint_missing = not monodromy._flint_available()
@@ -255,3 +258,297 @@ def test_tuple_rejects_bad_shapes() -> None:
         MonodromyTuple(field, [[[1, 0], [0, 1]], [[1]]])
     with pytest.raises(ValidationError):
         MonodromyTuple(field, [[[1]]], backend="numpy")
+
+
+# --- Lauricella's F_C -----------------------------------------------------------
+
+A, B = F(1, 5), F(2, 9)
+C = (F(1, 7), F(2, 11), F(3, 13), F(4, 17))
+
+
+def fc(m: int, basis: str = "delta", **kw: object) -> LauricellaFCMonodromy:
+    return lauricella_fc_monodromy(A, B, C[:m], basis=basis, **kw)  # type: ignore[arg-type]
+
+
+def _transpose(m: tuple[tuple[int, ...], ...]) -> list[list[int]]:
+    return [list(r) for r in zip(*m, strict=True)]
+
+
+def _is_multiple(q: tuple[tuple[int, ...], ...], h: tuple[tuple[int, ...], ...], p: int) -> bool:
+    """Whether h = lambda q for some non-zero lambda."""
+    flat_q = [x for r in q for x in r]
+    flat_h = [x for r in h for x in r]
+    i = next(j for j, x in enumerate(flat_q) if x)
+    lam = flat_h[i] * pow(flat_q[i], -1, p) % p
+    return lam != 0 and all(y == lam * x % p for x, y in zip(flat_q, flat_h, strict=True))
+
+
+@pytest.mark.parametrize("basis", FC_BASES)
+def test_fc_m1_is_the_riemann_scheme_of_2f1(basis: str) -> None:
+    # Mat15 (2), p. 3: exponents 0, 1 - c at 0; 0, c - a - b at 1; a, b at infinity. Got14
+    # Rem. 5.10 (p. 10): the loop at infinity has eigenvalues alpha and beta.
+    a, b, c = GAUSS
+    r = lauricella_fc_monodromy(a, b, [c], basis=basis)
+    m0, m1 = r.generators.matrices
+    field = r.field
+    minf = _inverse(field, _mul(field, [list(x) for x in m0], [list(x) for x in m1]))
+    t = MonodromyTuple(field, [m1, m0, minf])
+    assert t.satisfies_product_relation([1, 0, 2])
+    wanted = [{F(0), (2 * (1 - c)) % 2}, {F(0), (2 * (c - a - b)) % 2}, {(2 * a) % 2, (2 * b) % 2}]
+    for i in range(3):
+        jt = t.jordan_type(i)
+        assert jt.is_semisimple
+        assert {e.exponent for e in jt.eigenvalues} == wanted[i]
+    assert t.rigidity_index() == 2
+    assert t.is_irreducible()
+
+
+def test_fc_m1_delta_is_the_transpose_of_mat15_thm_2_1() -> None:
+    # Mat15 writes the continuation of a column of solutions as M F, so its matrices are the
+    # transposes of Got14's; its M_0 is at x = 0 (Got14's rho_1), its M_1 at x = 1 (rho_0).
+    a, b, c = GAUSS
+    r = lauricella_fc_monodromy(a, b, [c], basis="delta")
+    mat = gauss(r.field, a, b, c)
+    assert _transpose(r.generators.matrices[1]) == [list(x) for x in mat.matrices[0]]
+    assert _transpose(r.generators.matrices[0]) == [list(x) for x in mat.matrices[1]]
+
+
+@pytest.mark.parametrize("m", [2, 3])
+def test_fc_delta_is_the_transpose_of_mat15_thm_4_1(m: int) -> None:
+    # Mat15 Thm 4.1 (p. 24), with a_1 = a, a_2 = b, b_j = c_j, subsets in binary order.
+    r = fc(m)
+    field, p = r.field, r.field.prime
+    al, be = field.exp_2pi_i(A), field.exp_2pi_i(B)
+    bs = [field.exp_2pi_i(x) for x in C[:m]]
+    binary = [tuple(k + 1 for k in range(m) if i >> k & 1) for i in range(2**m)]
+    h = []
+    for s in binary:
+        prod = 1
+        for k in s:
+            prod = prod * bs[k - 1] % p
+        num = (-1) ** len(s) * (al - prod) * (be - prod)
+        h.append(num * pow(prod * (al - 1) * (be - 1), -1, p) % p)
+    assert h[0] == 1
+    lam = (-1) ** (m + 1) * math_prod(bs, p) * pow(al * be, -1, p) % p
+    coef = (1 - lam) * pow(sum(h), -1, p) % p
+    n = 2**m
+    mat_m = [[(int(i == j) - coef * h[i]) % p for j in range(n)] for i in range(n)]
+    order = [r.subsets.index(s) for s in binary]
+    goto_m0 = r.generators.matrices[0]
+    assert [[goto_m0[order[j]][order[i]] for j in range(n)] for i in range(n)] == mat_m
+    for k in range(1, m + 1):
+        mk = r.generators.matrices[k]
+        diag = [pow(bs[k - 1], -1, p) if k in s else 1 for s in binary]
+        assert [[mk[order[j]][order[i]] for j in range(n)] for i in range(n)] == [
+            [diag[i] if i == j else 0 for j in range(n)] for i in range(n)
+        ]
+
+
+def math_prod(xs: list[int], p: int) -> int:
+    out = 1
+    for x in xs:
+        out = out * x % p
+    return out
+
+
+def test_fc_delta_prime_matches_got14_example_6_4() -> None:
+    # Got14 Ex. 6.4 (i), p. 13, m = 2.
+    r = fc(2, "delta_prime")
+    field, p = r.field, r.field.prime
+    al, be = field.exp_2pi_i(A), field.exp_2pi_i(B)
+    g1, g2 = (field.exp_2pi_i(x) for x in C[:2])
+    inv = lambda x: pow(x % p, -1, p)  # noqa: E731
+    q = g1 * g2 * inv(al * be) % p
+    m0 = [
+        [-q % p, 0, 0, 0],
+        [(-inv(g1) + q) % p, 1, 0, 0],
+        [(-inv(g2) + q) % p, 0, 1, 0],
+        [-(al - g1 * g2) * (be - g1 * g2) * inv(al * be * g1 * g2) % p, 0, 0, 1],
+    ]
+    m1 = [[1, 1, 0, 0], [0, inv(g1), 0, 0], [0, 0, 1, 1], [0, 0, 0, inv(g1)]]
+    m2 = [[1, 0, 1, 0], [0, 1, 0, 1], [0, 0, inv(g2), 0], [0, 0, 0, inv(g2)]]
+    assert r.subsets == ((), (1,), (2,), (1, 2))
+    assert [[list(x) for x in mm] for mm in r.generators.matrices] == [m0, m1, m2]
+
+
+@pytest.mark.parametrize("m", [1, 2, 3])
+def test_fc_delta_prime_is_delta_in_the_basis_p(m: int) -> None:
+    # Got14 p. 11: (Delta'_I) = (Delta_I) P, so M' = P^(-1) M P with columns as images.
+    d, dp = fc(m, "delta"), fc(m, "delta_prime")
+    field, p = d.field, d.field.prime
+    al, be = field.exp_2pi_i(A), field.exp_2pi_i(B)
+    ga = [field.exp_2pi_i(x) for x in C[:m]]
+    n = 2**m
+
+    def gp(s: tuple[int, ...]) -> int:
+        return math_prod([ga[i - 1] for i in s], p)
+
+    pm = [[0] * n for _ in range(n)]
+    for col, s in enumerate(d.subsets):
+        lead = al * be % p
+        for j in range(1, m + 1):
+            if j not in s:
+                lead = lead * (ga[j - 1] - 1) * pow(ga[j - 1], -1, p) % p
+        for row, t in enumerate(d.subsets):
+            if set(t) <= set(s):
+                pm[row][col] = lead * gp(t) * pow((al - gp(t)) * (be - gp(t)), -1, p) % p
+    for mm, mp in zip(d.generators.matrices, dp.generators.matrices, strict=True):
+        left = _mul(field, pm, [list(x) for x in mp])
+        right = _mul(field, [list(x) for x in mm], pm)
+        assert left == right
+
+
+@pytest.mark.parametrize("basis", FC_BASES)
+@pytest.mark.parametrize("m", [2, 3])
+def test_fc_eigenvalues(basis: str, m: int) -> None:
+    # Got14 Prop. 5.4 (p. 8) and Thm 5.6 (p. 9).
+    t = fc(m, basis).generators
+    n = 2**m
+    special = (2 * ((m - 1) * F(1, 2) + sum(C[:m]) - A - B)) % 2
+    assert t.size == n
+    assert t.jordan_type(0).shape() == tuple(
+        sorted([(F(0), (1,) * (n - 1)), (special, (1,))], key=lambda e: e[0])
+    )
+    for k in range(1, m + 1):
+        assert t.jordan_type(k).shape() == tuple(
+            sorted([(F(0), (1,) * (n // 2)), ((-2 * C[k - 1]) % 2, (1,) * (n // 2))])
+        )
+
+
+@pytest.mark.parametrize("basis", FC_BASES)
+@pytest.mark.parametrize("m", [2, 3])
+def test_fc_relations(basis: str, m: int) -> None:
+    # Got14 Thm 5.2 (p. 8) and Ter18 Thm 1.1 (p. 3); every relation is a commutation, so it
+    # holds for the matrices in either order of composition.
+    t = fc(m, basis).generators
+    _check_relations(t, m)
+
+
+def _check_relations(t: MonodromyTuple, m: int) -> None:
+    import itertools
+
+    for i in range(1, m + 1):
+        for j in range(1, m + 1):
+            assert t.commute(i, j)
+    for k in range(1, m + 1):
+        assert t.product([0, k, 0, k]) == t.product([k, 0, k, 0])
+    field = t.field
+    mats = [[list(r) for r in x] for x in t.matrices]
+
+    def conj(s: tuple[int, ...]) -> list[list[int]]:
+        word = _identity_list(t.size)
+        for i in s:
+            word = _mul(field, word, mats[i])
+        winv = _inverse_n(field, word)
+        return _mul(field, _mul(field, winv, mats[0]), word)
+
+    checked = 0
+    for size_i in range(1, m):
+        for size_j in range(1, m - size_i):
+            for si in itertools.combinations(range(1, m + 1), size_i):
+                for sj in itertools.combinations(range(1, m + 1), size_j):
+                    if set(si) & set(sj):
+                        continue
+                    x, y = conj(si), conj(sj)
+                    assert _mul(field, x, y) == _mul(field, y, x)
+                    checked += 1
+    # pairs (I, J) of disjoint non-empty subsets with |I| + |J| <= m - 1
+    assert checked == {2: 0, 3: 6, 4: 36}[m]
+
+
+def _identity_list(n: int) -> list[list[int]]:
+    return [[int(i == j) for j in range(n)] for i in range(n)]
+
+
+def _inverse_n(field: RootOfUnityField, a: list[list[int]]) -> list[list[int]]:
+    n, p = len(a), field.prime
+    aug = [row[:] + _identity_list(n)[i] for i, row in enumerate(a)]
+    rows, _ = monodromy._rref(aug, 2 * n, p)
+    return [r[n:] for r in rows]
+
+
+@pytest.mark.parametrize("basis", FC_BASES)
+@pytest.mark.parametrize("m", [1, 2, 3])
+def test_fc_irreducible(basis: str, m: int) -> None:
+    # GK18 Prop. 2.6 (p. 5): irreducible when a - sum_I c_i, b - sum_I c_i are not integers;
+    # algebra dimension 4^m modulo p proves it at these parameters.
+    t = fc(m, basis).generators
+    assert t.algebra_dimension() == 4**m
+    assert t.is_irreducible()
+
+
+@pytest.mark.parametrize("basis", ["delta", "gk18"])
+@pytest.mark.parametrize("m", [1, 2, 3])
+def test_fc_intersection_matrix_is_invariant(basis: str, m: int) -> None:
+    # Got14 Fact 4.2 and GK18 Prop. 2.5: M_i^T H M_i^vee = H, M^vee at (-a, -b, -c).
+    r = fc(m, basis)
+    dual = lauricella_fc_monodromy(-A, -B, [-x for x in C[:m]], basis=basis, field=r.field)
+    pairings = r.generators.invariant_pairings(dual.generators)
+    assert len(pairings) == 1
+    assert r.intersection_matrix is not None
+    assert _is_multiple(pairings[0], r.intersection_matrix, r.field.prime)
+    if basis == "gk18":
+        # GK18 Prop. 2.5: H^T = (-1)^m H^vee.
+        p = r.field.prime
+        assert dual.intersection_matrix is not None
+        assert _transpose(r.intersection_matrix) == [
+            [(-1) ** m * x % p for x in row] for row in dual.intersection_matrix
+        ]
+
+
+@pytest.mark.parametrize("m", [2, 3])
+def test_fc_gk18_at_a_half(m: int) -> None:
+    # GK18 Cor. 2.1 (2), p. 5: a = b = 1/2, c_k = 1.
+    r = lauricella_fc_monodromy(F(1, 2), F(1, 2), [1] * m, basis="gk18")
+    p, n = r.field.prime, 2**m
+    full = tuple(range(1, m + 1))
+    m0 = _identity_list(n)
+    m0[n - 1][n - 1] = (-1) ** (m + 1) % p
+    m0[n - 1][0] = (-1) ** (m + 1) * 4 % p
+    for col, s in enumerate(r.subsets):
+        if s and s != full and len(s) % 2 == 0:
+            m0[n - 1][col] = (-1) ** (m + 1) * 2 % p
+    assert [list(x) for x in r.generators.matrices[0]] == m0
+    for k in range(1, m + 1):
+        mk = r.generators.matrices[k]
+        for row, s in enumerate(r.subsets):
+            for col, t in enumerate(r.subsets):
+                if row == col:
+                    want = 1
+                elif set(t) == set(s) | {k} and k not in s:
+                    want = p - 1
+                else:
+                    want = 0
+                assert mk[row][col] == want
+    h = r.intersection_matrix
+    assert h is not None
+    assert _transpose(h) == [[(-1) ** m * x % p for x in row] for row in h]
+    # here M^vee = M, and t M H M = H (same place)
+    pairings = r.generators.invariant_pairings(r.generators)
+    assert len(pairings) == 1 and _is_multiple(pairings[0], h, p)
+
+
+def test_fc_rejects_parameters_outside_the_conditions() -> None:
+    with pytest.raises(ValidationError, match="irreducibility"):
+        lauricella_fc_monodromy(F(1, 7), F(1, 5), [F(1, 7)])
+    with pytest.raises(ValidationError, match="Rem. 7.6"):
+        lauricella_fc_monodromy(F(1, 2), F(1, 2), [1, 1])
+    with pytest.raises(ValidationError, match="Z/2"):
+        lauricella_fc_monodromy(F(1, 3) + F(1, 2), F(1, 5), [F(1, 3)])
+    with pytest.raises(ValidationError):
+        lauricella_fc_monodromy(A, B, [])
+    with pytest.raises(ValidationError):
+        lauricella_fc_monodromy(A, B, [C[0]], basis="other")
+    with pytest.raises(ValidationError):
+        lauricella_fc_monodromy(0.2, B, [C[0]])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("basis", FC_BASES)
+def test_fc_m4(basis: str) -> None:
+    if flint_missing:
+        pytest.skip("python-flint is not installed")
+    t = fc(4, basis).generators
+    assert t.size == 16
+    _check_relations(t, 4)
+    assert t.algebra_dimension() == 256

@@ -38,6 +38,7 @@ The design note is docs/design/2026-11-30-monodromy-tuples.md.
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import math
 import numbers
 import random
@@ -51,13 +52,16 @@ import sympy as sp
 from .core.exceptions import ComputationError, ValidationError
 
 __all__ = [
+    "FC_BASES",
     "PURE_PYTHON_MAX_SIZE",
     "JordanBlocks",
     "JordanType",
+    "LauricellaFCMonodromy",
     "MonodromyTuple",
     "PrimeComparison",
     "RootOfUnityField",
     "at_primes",
+    "lauricella_fc_monodromy",
 ]
 
 Matrix = tuple[tuple[int, ...], ...]
@@ -879,3 +883,286 @@ class MonodromyTuple:
         """
         r, conj = self._split(basis)
         return self._with([[row[r:] for row in m[r:]] for m in conj])
+
+
+# --- Lauricella's F_C ---------------------------------------------------------
+
+#: The bases of :func:`lauricella_fc_monodromy`.
+FC_BASES = ("delta", "delta_prime", "gk18")
+
+
+@dataclass(frozen=True)
+class LauricellaFCMonodromy:
+    """The circuit matrices of Lauricella's F_C(a, b, c; x) in m variables in a printed basis.
+
+    Attributes
+    ----------
+    a, b : Fraction
+        The parameters a and b.
+    c : tuple of Fraction
+        c_1, ..., c_m.
+    basis : str
+        "delta", "delta_prime" or "gk18"; see :func:`lauricella_fc_monodromy`.
+    subsets : tuple of tuple of int
+        The subsets I of {1, ..., m} that index the basis, in its order.
+    generators : MonodromyTuple
+        The matrices of the loops rho_0, rho_1, ..., rho_m, in this order (index i is rho_i).
+    intersection_matrix : tuple of tuple of int or None
+        The printed intersection matrix H, with M_i^T H M_i^vee = H for the matrices M_i^vee
+        at (-a, -b, -c); None for "delta_prime".
+    """
+
+    a: Fraction
+    b: Fraction
+    c: tuple[Fraction, ...]
+    basis: str
+    subsets: tuple[tuple[int, ...], ...]
+    generators: MonodromyTuple
+    intersection_matrix: Matrix | None
+
+    @property
+    def field(self) -> RootOfUnityField:
+        """The field of the matrices."""
+        return self.generators.field
+
+    @property
+    def rank(self) -> int:
+        """2^m, the rank of the system."""
+        return self.generators.size
+
+
+def _fc_conditions(a: Fraction, b: Fraction, c: tuple[Fraction, ...], goto: bool) -> None:
+    """Raise ValidationError if the parameters break the conditions of the chosen source."""
+    m = len(c)
+    for size in range(m + 1):
+        for subset in _combinations(m, size):
+            s = sum((c[i - 1] for i in subset), Fraction(0))
+            for name, value in (("a", a), ("b", b)):
+                if (value - s).denominator == 1:
+                    raise ValidationError(
+                        f"{name} - sum of c_i over {set(subset) or '{}'} is an integer; the "
+                        "irreducibility condition (Got14 Rem. 7.6, GK18 Prop. 2.6) fails"
+                    )
+    if not goto:
+        return
+    total = sum(c, Fraction(0))
+    if any(ck.denominator == 1 for ck in c):
+        raise ValidationError("some c_k is an integer; Got14 Rem. 7.6 needs c_k not in Z")
+    if (2 * (a - total)).denominator == 1:
+        raise ValidationError("a - sum c_k is in Z/2; Got14 Rem. 7.6 excludes it")
+    if (a + b - total + Fraction(m + 1, 2)).denominator == 1:
+        raise ValidationError(
+            "a + b - sum c_k + (m + 1)/2 is an integer; Got14 Rem. 7.6 excludes it"
+        )
+
+
+def _combinations(m: int, size: int) -> list[tuple[int, ...]]:
+    return list(itertools.combinations(range(1, m + 1), size))
+
+
+def lauricella_fc_monodromy(
+    a: object,
+    b: object,
+    c: Sequence[object],
+    *,
+    basis: str = "delta",
+    field: RootOfUnityField | None = None,
+    backend: str = "auto",
+) -> LauricellaFCMonodromy:
+    """The circuit matrices of the system E_C(a, b, c) of Lauricella's F_C in m = len(c) variables.
+
+    The loops are Goto's (Got14, p. 7): base point (1/2m^2, ..., 1/2m^2); rho_k (k >= 1) a
+    positive circle in x_k; rho_0 a positive loop around R(x) = 0 near (1/m^2, ..., 1/m^2). In
+    Got14's convention (rho rho')_* = rho'_* o rho_*, so a word rho_(i_1) ... rho_(i_r) acts by
+    M_(i_r) ... M_(i_1), and the columns of a matrix are the coordinates of the images of the
+    basis vectors. With alpha = e^(2 pi i a), beta = e^(2 pi i b), gamma_k = e^(2 pi i c_k) and
+    gamma_I the product of gamma_i over I, the bases are:
+
+    - "delta": Got14's twisted cycles Delta_I, ordered by size of I then lexicographically, each
+      a constant multiple of the series solution f_I (Fact 4.2, p. 7). M_k is diagonal with
+      entry gamma_k^(-1) when k is in I and 1 otherwise (Cor. 5.5, p. 8), and
+      M_0 = E - (beta - 1)(alpha - gamma_all)/(alpha beta) N H, N the matrix of ones and H the
+      diagonal intersection matrix of Fact 4.2 (Cor. 5.9, p. 10), returned as
+      intersection_matrix: M_i^T H M_i^vee = H, M_i^vee the matrices at (-a, -b, -c).
+    - "delta_prime": Got14's basis Delta'_I = Delta P (p. 11), in which M'_0 = E - N_0 and
+      M'_k = M_k + N_k (Cor. 6.3, p. 12). No intersection matrix is printed for it.
+    - "gk18": the basis of GK18 Prop. 2.5 (p. 4), indexed by (i_1, ..., i_m) in {0, 1}^m with
+      i_1 fastest, here the subset of the k with i_k = 1. M_k is G_k = ((1, -gamma_k^(-1)),
+      (0, gamma_k^(-1))) in the k-th tensor factor, M_0 = E - N_0 with N_0 non-zero only in
+      its last row, and the printed H satisfies M_i^T H M_i^vee = H.
+
+    The relations rho_i rho_j = rho_j rho_i (i, j >= 1) and (rho_0 rho_k)^2 = (rho_k rho_0)^2
+    hold (Got14 Thm 5.2, p. 8), and Ter18 Thm 1.1 (p. 3) adds the commutations that complete a
+    presentation. The loop at infinity is not returned: Got14 gives only its eigenvalues for
+    m >= 2 (Rem. 5.10, p. 10).
+
+    Parameters
+    ----------
+    a, b : rational
+        The parameters a and b.
+    c : sequence of rational
+        c_1, ..., c_m, m >= 1.
+    basis : str
+        One of :data:`FC_BASES`.
+    field : RootOfUnityField, optional
+        The field; by default the one of RootOfUnityField.for_exponents for 2a, 2b, 2c_k.
+    backend : str
+        The backend of the returned tuple; see :class:`MonodromyTuple`.
+
+    Raises
+    ------
+    ValidationError
+        If a parameter is not rational, c is empty, the basis is unknown, the field has no
+        image of some alpha, beta, gamma_k, or the parameters break the source's conditions:
+        for the two Got14 bases those of Got14 Rem. 7.6 (p. 20), a - sum_I c_i,
+        b - sum_I c_i, c_k not in Z, a - sum c_k not in Z/2 and a + b - sum c_k + (m + 1)/2
+        not in Z; for "gk18" the first two, the condition of GK18 Prop. 2.6 (p. 5).
+    """
+    if basis not in FC_BASES:
+        raise ValidationError(f"basis must be one of {FC_BASES}, got {basis!r}")
+    fa, fb = _as_fraction(a, "a"), _as_fraction(b, "b")
+    fc = tuple(_as_fraction(x, "c_k") for x in c)
+    m = len(fc)
+    if m < 1:
+        raise ValidationError("c must have at least one entry")
+    _fc_conditions(fa, fb, fc, goto=basis != "gk18")
+    if field is None:
+        field = RootOfUnityField.for_exponents([2 * fa, 2 * fb] + [2 * x for x in fc])
+    p = field.prime
+    al, be = field.exp_2pi_i(fa), field.exp_2pi_i(fb)
+    ga = [field.exp_2pi_i(x) for x in fc]
+
+    def inv(x: int) -> int:
+        return pow(x % p, -1, p)
+
+    def gprod(subset: Iterable[int]) -> int:
+        out = 1
+        for i in subset:
+            out = out * ga[i - 1] % p
+        return out
+
+    full = tuple(range(1, m + 1))
+    g_all = gprod(full)
+    n = 2**m
+    if basis == "gk18":
+        subsets = tuple(tuple(k + 1 for k in range(m) if index >> k & 1) for index in range(n))
+    else:
+        subsets = tuple(s for size in range(m + 1) for s in _combinations(m, size))
+    position = {s: i for i, s in enumerate(subsets)}
+    eye = _identity(n)
+    gens: list[list[list[int]]] = []
+    h_matrix: list[list[int]] | None = None
+
+    if basis in ("delta", "delta_prime"):
+        # Got14 Cor. 5.5 (p. 8): M_k diagonal.
+        diag_k = [
+            [
+                [
+                    (inv(ga[k - 1]) if (k in s and r == c_) else int(r == c_))
+                    for c_, s in enumerate(subsets)
+                ]
+                for r in range(n)
+            ]
+            for k in full
+        ]
+        if basis == "delta":
+            # Got14 Fact 4.2 (p. 7): the diagonal intersection matrix.
+            denom = 1
+            for g in ga:
+                denom = denom * (g - 1) % p
+            denom = denom * (al - g_all) % p * (be - 1) % p
+            hd = []
+            for s in subsets:
+                gs = gprod(s)
+                num = gprod(j for j in full if j not in s) * (al - gs) % p * (be - gs) % p
+                hd.append((-1) ** len(s) * num * inv(denom) % p)
+            h_matrix = [[hd[r] if r == c_ else 0 for c_ in range(n)] for r in range(n)]
+            # Got14 Cor. 5.9 (p. 10): M_0 = E - coef N H.
+            coef = (be - 1) * (al - g_all) % p * inv(al * be) % p
+            m0 = [[(int(r == c_) - coef * hd[c_]) % p for c_ in range(n)] for r in range(n)]
+            gens = [m0] + diag_k
+        else:
+            # Got14 Cor. 6.3 (p. 12): M'_0 = E - N_0, N_0 non-zero only in the column of the
+            # empty set; M'_k = M_k + N_k, N_k with entry 1 at (I' - {k}, I') for k in I'.
+            m0 = [row[:] for row in eye]
+            for s in subsets:
+                if s == full:
+                    entry = (al - g_all) * (be - g_all) % p * inv(al * be % p * g_all) % p
+                else:
+                    entry = (inv(gprod(s)) + (-1) ** (m - len(s)) * g_all * inv(al * be)) % p
+                m0[position[s]][position[()]] = (m0[position[s]][position[()]] - entry) % p
+            gens = [m0]
+            for k, mk in zip(full, diag_k, strict=True):
+                mk = [row[:] for row in mk]
+                for s in subsets:
+                    if k in s:
+                        rest = tuple(i for i in s if i != k)
+                        mk[position[rest]][position[s]] = (mk[position[rest]][position[s]] + 1) % p
+                gens.append(mk)
+    else:
+        # GK18 Prop. 2.5 (p. 4).
+        bits = [tuple(int(k in s) for k in full) for s in subsets]
+        for k in range(m):
+            gk = [[1, -inv(ga[k]) % p], [0, inv(ga[k])]]
+            mk = [
+                [
+                    (
+                        gk[bits[r][k]][bits[c_][k]]
+                        if all(bits[r][j] == bits[c_][j] for j in range(m) if j != k)
+                        else 0
+                    )
+                    for c_ in range(n)
+                ]
+                for r in range(n)
+            ]
+            gens.append(mk)
+        sign_n = (-1) ** m
+        v = []
+        for bit in bits:
+            if not any(bit):
+                v.append(sign_n * (al - 1) * (be - 1) % p * g_all % p * inv(al * be) % p)
+            else:
+                size = sum(bit)
+                on = gprod(k + 1 for k in range(m) if bit[k])
+                off = gprod(k + 1 for k in range(m) if not bit[k])
+                v.append(
+                    (-1) ** (m + size)
+                    * (al * be + (-1) ** size * on)
+                    % p
+                    * off
+                    % p
+                    * inv(al * be)
+                    % p
+                )
+        m0 = [row[:] for row in eye]
+        m0[n - 1] = [(m0[n - 1][c_] - v[c_]) % p for c_ in range(n)]
+        gens = [m0] + gens
+        h_matrix = []
+        for bi in bits:
+            row = []
+            for bj in bits:
+                meet = [x * y for x, y in zip(bi, bj, strict=True)]
+                entry = 1
+                if not any(meet):
+                    for k in range(m):
+                        entry = (
+                            entry
+                            * pow(-ga[k] % p, bj[k], p)
+                            * pow((1 - ga[k]) % p, 1 - bi[k] - bj[k], p)
+                            % p
+                        )
+                    entry = entry * (al - 1) % p * inv(al - g_all) % p
+                else:
+                    on = gprod(k + 1 for k in range(m) if meet[k])
+                    entry = (
+                        (al * be + (-1) ** sum(meet) * on) % p * inv((al - g_all) * (be - 1)) % p
+                    )
+                    for k in range(m):
+                        entry = entry * pow(-ga[k] % p, bj[k] * (1 - bi[k]), p) % p
+                        entry = entry * pow((1 - ga[k]) % p, (1 - bi[k]) * (1 - bj[k]), p) % p
+                row.append(entry)
+            h_matrix.append(row)
+
+    generators = MonodromyTuple(field, gens, backend=backend)
+    h = None if h_matrix is None else tuple(tuple(r) for r in h_matrix)
+    return LauricellaFCMonodromy(fa, fb, fc, basis, subsets, generators, h)

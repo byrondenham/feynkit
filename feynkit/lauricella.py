@@ -2,7 +2,7 @@
 Lauricella's F_C and the banana integral, evaluated in two independent ways.
 
 All results are floating-point evidence at the stated precision, with an error
-estimate that is a heuristic bound, never a proof. Two things are provided.
+estimate that is a heuristic, never a proof. Two things are provided.
 
 **The series.** :func:`lauricella_fc` sums
 
@@ -22,18 +22,21 @@ momentum p > 0, s = D/2 and powers nu_i > 0,
     I = int prod_(l=1)^L d^D k_l / pi^s  prod_(i=1)^N (q_i^2 + m_i^2)^(-nu_i),
 
 with q_1 + ... + q_N = p. :func:`banana_series` evaluates it as the sum of the
-2^N - 1 terms printed in the literature (Kalmykov and Kniehl, arXiv:1612.06637,
-Eq. (2.9); Bonisch et al., arXiv:2108.05310, Eq. (5.18) with App. C), valid for m_1 + ... + m_N < p. :func:`banana_bessel` evaluates it as
-the one-dimensional integral
+2^N - 1 terms of the expansion of Brunello, Flieger, Goto, Matsubara-Heo and
+Takayama, arXiv:2611.27546, Thm 5.2 (Eqs. (5.1), (5.9), (5.10)), which appeared
+earlier in Bonisch et al., arXiv:2108.05310, Eq. (5.18), and for the sunrise in
+Kalmykov and Kniehl, arXiv:1612.06637, Eq. (2.9); it is valid for
+m_1 + ... + m_N < p. :func:`banana_bessel` evaluates it as the one-dimensional
+integral
 
     I = 2^(-s) p^(1-s) int_0^oo x^s J_(s-1)(p x)
         prod_i (2 / Gamma(nu_i)) (x / (2 m_i))^(nu_i - s) K_(nu_i - s)(m_i x) dx,
 
 which follows from the Schwinger representation of each propagator and the
 radial Fourier transform (see ``docs/design/2026-11-30-lauricella-fc.md``). The two
-share no code, so their agreement tests the published series. The prefactors
-that the sources leave implicit, and the general powers nu_i, are derived in the
-design note from the classical formulas cited there.
+share no code, so their agreement tests the published series. The constants of
+the integral, and the continuation of the series in the powers nu_i, are set out
+in the design note.
 
 Conditions (each checked, with a :class:`~feynkit.core.exceptions.ValidationError`
 that names the failure):
@@ -52,7 +55,7 @@ where the integral at x = 0 diverges, the other may still be used.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, TypeAlias
@@ -236,7 +239,9 @@ def lauricella_fc(
     x
         The K arguments, real or complex, with sum_k sqrt(|x_k|) < 1.
     precision
-        Decimal digits asked for. The sums are carried at ``precision`` + 12.
+        Decimal digits asked for. The sums are carried at ``precision`` + 12 digits, and
+        at more when the terms cancel so that the rounding would exceed 10^(-precision) of
+        the sum (up to 4000 extra digits, then ``ComputationError``).
     max_degree
         The highest total degree tried.
 
@@ -251,7 +256,8 @@ def lauricella_fc(
         For no variables, lists of different length, a c_k that is a
         non-positive integer, or a point outside sum_k sqrt(|x_k|) < 1.
     ComputationError
-        If ``max_degree`` is reached before the tail estimate is small enough.
+        If ``max_degree`` is reached before the tail estimate is small enough, or the
+        cancellation needs more than 4000 extra digits.
     """
     _check_precision(precision)
     if max_degree < 1:
@@ -260,7 +266,8 @@ def lauricella_fc(
         raise ValidationError(
             f"c and x need the same positive number of entries, got {len(c)} and {len(x)}"
         )
-    with mp.workdps(precision + _GUARD):
+
+    def parse() -> tuple[Num, Num, list[Num], list[Num]]:
         av = _to_mp(a, "a")
         bv = _to_mp(b, "b")
         cv = [_to_mp(ck, f"c[{k}]") for k, ck in enumerate(c)]
@@ -274,7 +281,47 @@ def lauricella_fc(
                 "x is outside the region of convergence: sum of sqrt(|x_k|) = "
                 f"{mp.nstr(rho_root, 8)} is not below 1"
             )
-        return _fc_sum(av, bv, cv, xv, rho_root**2, precision, max_degree)
+        return av, bv, cv, xv
+
+    return _fc_adaptive(parse, precision, max_degree)
+
+
+class _Shortfall(Exception):
+    """Rounding at the working precision exceeds the tolerance; carries the digits to add."""
+
+    def __init__(self, digits: int) -> None:
+        super().__init__(digits)
+        self.digits = digits
+
+
+_MAX_EXTRA_DIGITS = 4000
+"""The most digits added to the working precision to beat cancellation in the sum."""
+
+
+def _fc_adaptive(
+    parse: Callable[[], tuple[Num, Num, list[Num], list[Num]]],
+    precision: int,
+    max_degree: int,
+) -> FcValue:
+    """Sum F_C, raising the working precision until the rounding is below the tolerance.
+
+    ``parse`` makes the parameters at the working precision in force when it is
+    called, so that numbers given as strings are read afresh at each attempt.
+    """
+    extra = 0
+    while True:
+        with mp.workdps(precision + _GUARD + extra):
+            av, bv, cv, xv = parse()
+            rho = mp.fsum(mp.sqrt(abs(xk)) for xk in xv) ** 2
+            try:
+                return _fc_sum(av, bv, cv, xv, rho, precision, max_degree)
+            except _Shortfall as short:
+                extra += short.digits
+        if extra > _MAX_EXTRA_DIGITS:
+            raise ComputationError(
+                f"F_C: cancellation between the terms needs more than {_MAX_EXTRA_DIGITS} "
+                "extra digits of working precision"
+            )
 
 
 def _fc_sum(
@@ -286,7 +333,10 @@ def _fc_sum(
     precision: int,
     max_degree: int,
 ) -> FcValue:
-    """The doubling loop of :func:`lauricella_fc`, at the working precision of the caller."""
+    """The doubling loop of :func:`lauricella_fc`, at the working precision of the caller.
+
+    Raises :class:`_Shortfall` when the rounding error exceeds the tolerance.
+    """
     tol = mp.mpf(10) ** (-precision)
     eps = mp.mpf(10) ** (-(mp.mp.dps - 2))
     degree = min(16, max_degree)
@@ -301,12 +351,17 @@ def _fc_sum(
         if len(nz) >= 2 and nz[-1] == degree and nz[-2] == degree - 1:
             ratio = max(ratio, absterms[-1] / absterms[-2])
         tail = absterms[-1] * ratio / (1 - ratio) if ratio < 1 else mp.inf
-        error = tail + eps * abssum
+        rounding = eps * abssum * (degree + 8)  # the recurrences accumulate ~ degree roundings
+        error = tail + rounding
         # a polynomial (terminating) series has exact zero terms from some degree on
         terminated = absterms[-1] == 0 and degree >= 2 and absterms[-2] == 0 and absterms[-3] == 0
         if terminated:
-            error = eps * abssum
+            error = rounding
         if terminated or tail <= tol * abs(total) or (total == 0 and tail <= tol * abssum):
+            if total != 0 and rounding > tol * abs(total):
+                # cancellation: the working precision cannot deliver the digits asked for
+                shortfall = int(mp.ceil(mp.log10(rounding / (tol * abs(total))))) + 3
+                raise _Shortfall(shortfall)
             return FcValue(total, degree, error)
         if degree >= max_degree:
             raise ComputationError(
@@ -390,11 +445,11 @@ def banana_terms(
           * prod_(k in R) Gamma(s - nu_k) / Gamma(nu_k)
           * F_C(a, b; c; -y),
 
-    with a, b and c as in :class:`BananaTerm`. This is Kalmykov and Kniehl,
-    arXiv:1612.06637, Eq. (2.9), and Bonisch et al., arXiv:2108.05310, Eq. (5.18)
-    with App. C, as set out in the design note; the printed forms are
-    for integer or particular exponents, and the general statement is derived
-    there.
+    with a, b and c as in :class:`BananaTerm`. This is the expansion of
+    Brunello et al., arXiv:2611.27546, Thm 5.2, Eq. (5.9) with the coefficients
+    of Eq. (5.10) and the functions of Eq. (5.1), at x_0 = -p^2 and x_i = m_i^2,
+    where the phases cancel; I = (the integral of the paper) / prod_i Gamma(nu_i).
+    See the design note for the comparison term by term.
 
     Conditions: m_1 + ... + m_N < p (the region of F_C); nu_k - s not an integer
     for any k; the parameter a of each term not a non-positive integer.
@@ -467,9 +522,7 @@ def _banana_term(
     for k in subset:
         prefactor *= y[k] ** exponents[k]
     argument = tuple(-yk for yk in y)
-    fc = _fc_sum(
-        a, b, list(c), list(argument), mp.fsum(mp.sqrt(yk) for yk in y) ** 2, precision, max_degree
-    )
+    fc = _fc_adaptive(lambda: (a, b, list(c), list(argument)), precision, max_degree)
     return BananaTerm(
         subset=subset,
         coefficient=coefficient,
@@ -529,10 +582,13 @@ def banana_bessel(
 
     The integrand decays like exp(-(m_1 + ... + m_N) x) and oscillates with
     period 2 pi / p, so the integral is cut at X where the decay reaches the
-    precision and split at the zeros-spacing pi / p, each piece done by
-    mpmath's tanh-sinh quadrature, which copes with the power singularity at
-    x = 0. The error estimate is the quadrature error plus the size of the
-    discarded tail.
+    precision + 6 digits and split at the spacing pi / p of the zeros of the
+    Bessel function J. The first piece, with the power singularity at x = 0,
+    is done by mpmath's tanh-sinh quadrature and the others by Gauss-Legendre.
+    The error estimate is the sum of mpmath's quadrature error estimates plus a
+    tail estimate, the envelope of the integrand at X from the leading
+    asymptotics of the Bessel functions divided by m_1 + ... + m_N. Both are
+    heuristics, not bounds.
 
     There is no restriction on p relative to the masses. Conditions: s > 0, and
     s - sum_i max(s - nu_i, 0) > 0, which is convergence at x = 0: by DLMF

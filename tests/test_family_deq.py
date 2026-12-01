@@ -580,3 +580,118 @@ def test_kira_round_trip_bubble(tmp_path: Path) -> None:
     for n, row in fresh.items():
         assert row.keys() == stored[n].keys()
         assert all(sp.cancel(row[m] - stored[n][m]) == 0 for m in row)
+
+
+# ---------------------------------------------------------------------------
+# The equal-mass sunrise
+# ---------------------------------------------------------------------------
+
+
+def _sunrise_system(dimension: object = None) -> tuple[sp.Matrix, tuple[tuple[int, ...], ...]]:
+    """The system on the line s = -t, msq = 1, so that t = x = -p^2/m^2 of Wei22 Eq. (6.84)."""
+    family = sunrise()
+    masters = read_masters(DATA / "sunrise", "sunrise")
+    job = kira_job(family, name="sunrise", integrals=system_integrals(family, masters))
+    reductions = kira_reductions(family, job, DATA / "sunrise")
+    system = line_system(
+        family, masters, reductions, {S: 0, MSQ: 1}, {S: -1}, dimension=dimension  # type: ignore[arg-type]
+    )
+    return system, masters
+
+
+def test_sunrise_inputs_are_the_stored_run() -> None:
+    family = sunrise()
+    masters = read_masters(DATA / "sunrise", "sunrise")
+    # I_011 = I_110 at equal masses, then I_111 and I_211: the basis of Wei22 Eq. (6.85).
+    assert masters == ((0, 1, 1, 0, 0), (1, 1, 1, 0, 0), (2, 1, 1, 0, 0))
+    job = kira_job(family, name="sunrise", integrals=system_integrals(family, masters))
+    for path, text in job.files().items():
+        assert (DATA / "sunrise" / path).read_text() == text
+
+
+def _weinzierl_sunrise(d: sp.Expr) -> tuple[sp.Matrix, sp.Matrix, sp.Matrix]:
+    """The residues of A at x = 0, -1, -9 in Wei22 Eq. (6.87), p. 175, read from the page."""
+    a0 = sp.Matrix([[0, 0, 0], [0, -(d - 3), -3], [0, (d - 3) * (3 * d - 8) / 6, (3 * d - 8) / 2]])
+    a1 = sp.Matrix(
+        [[0, 0, 0], [0, 0, 0], [-((d - 2) ** 2) / 16, -(d - 3) * (3 * d - 8) / 8, -(d - 3)]]
+    )
+    a9 = sp.Matrix(
+        [[0, 0, 0], [0, 0, 0], [(d - 2) ** 2 / 16, -(d - 3) * (3 * d - 8) / 24, -(d - 3)]]
+    )
+    return a0, a1, a9
+
+
+def test_sunrise_against_weinzierl() -> None:
+    """Wei22 Eq. (6.87), p. 175, read from the page: (d + A) I = 0, so dI/dx = -A_x I."""
+    system, _ = _sunrise_system()
+    x = T
+    a0, a1, a9 = _weinzierl_sunrise(D)
+    a_x = a0 / x + a1 / (x + 1) + a9 / (x + 9)
+    assert (system + a_x).applyfunc(sp.cancel) == sp.zeros(3, 3)
+
+
+def _second_order(system: sp.Matrix) -> tuple[sp.Expr, sp.Expr]:
+    """p, q with S'' + p S' + q S = (tadpole term) for S = Y_1, from Y' = M Y with T' = 0."""
+    m = system
+    # S' = m11 S + m12 S1 + m10 T, so S1 = (S' - m11 S - m10 T)/m12; differentiate S'.
+    s0, s1, s2, tad = sp.symbols("S0 S1d S2d Tad")
+    big = (s1 - m[1, 1] * s0 - m[1, 0] * tad) / m[1, 2]
+    second = (
+        sp.diff(m[1, 1], T) * s0
+        + m[1, 1] * s1
+        + sp.diff(m[1, 2], T) * big
+        + m[1, 2] * (m[2, 0] * tad + m[2, 1] * s0 + m[2, 2] * big)
+        + sp.diff(m[1, 0], T) * tad
+    )
+    relation = sp.expand(sp.together(second))
+    p = -sp.cancel(sp.diff(relation, s1))
+    q = -sp.cancel(sp.diff(relation, s0))
+    return p, q
+
+
+def test_sunrise_second_order_equation() -> None:
+    """Laporta and Remiddi, arXiv:hep-ph/0406160, Eq. (2.9), p. 3, read from the page, with
+    z = p^2 Euclidean and m = 1, so z = -s = t. Their S is S(d, z) of Eq. (2.4), our I_111:
+    z(z+1)(z+9) S'' + (1/2)[(12 - 3d) z^2 + 10(6 - d) z + 9d] S'
+    + (1/2)(d - 3)[(d - 4) z - d - 4] S = tadpoles."""
+    system, _ = _sunrise_system()
+    p, q = _second_order(system)
+    z, d = T, D
+    cubic = z * (z + 1) * (z + 9)
+    printed_p = ((12 - 3 * d) * z**2 + 10 * (6 - d) * z + 9 * d) / (2 * cubic)
+    printed_q = (d - 3) * ((d - 4) * z - d - 4) / (2 * cubic)
+    assert sp.cancel(p - printed_p) == 0
+    assert sp.cancel(q - printed_q) == 0
+
+
+def test_sunrise_exponents() -> None:
+    """The local exponents of the system from feynkit.deq at t = 0, -1, -9 and infinity, at
+    D = 37/10, against the residues of Wei22 Eq. (6.87) exactly (the given matrix has simple
+    poles there), and against the indicial roots of Laporta and Remiddi's Eq. (2.9) modulo
+    the integers, together with the tadpole's 0."""
+    dim = sp.Rational(37, 10)
+    system, _ = _sunrise_system(dim)
+    found = {str(r.place): r for r in local_analysis(system, T)}
+    assert set(found) == {"t", "t + 1", "t + 9", "oo"}
+    a0, a1, a9 = _weinzierl_sunrise(dim)
+    # dY/dt = M Y with M = -A: residue -A_k at t = -k; at infinity, in x = 1/t, A0 + A1 + A9.
+    residues = {"t": -a0, "t + 1": -a1, "t + 9": -a9, "oo": a0 + a1 + a9}
+    exact = {place: list(m.eigenvals(multiple=True)) for place, m in residues.items()}
+    z = sp.Symbol("z")
+    cubic = z * (z + 1) * (z + 9)
+    p = ((12 - 3 * dim) * z**2 + 10 * (6 - dim) * z + 9 * dim) / (2 * cubic)
+    q = (dim - 3) * ((dim - 4) * z - dim - 4) / (2 * cubic)
+    r = sp.Symbol("r")
+    for place, values in exact.items():
+        result = found[place]
+        assert result.regular and result.split
+        assert sorted(result.exponent_list()) == sorted(sp.Rational(v) for v in values)
+        if place == "oo":
+            p_inf, q_inf = sp.limit(z * p, z, sp.oo), sp.limit(z**2 * q, z, sp.oo)
+            roots = [-x for x in sp.solve(r * (r - 1) + p_inf * r + q_inf, r)]
+        else:
+            z0 = -int(place.split("+")[1]) if "+" in place else 0
+            p0 = sp.limit((z - z0) * p, z, z0)
+            roots = sp.solve(r * (r - 1) + p0 * r, r)
+        modulo = sorted(sp.Rational(x) % 1 for x in [0, *roots])
+        assert result.exponents_mod_one() == [Fraction(int(x.p), int(x.q)) for x in modulo]

@@ -90,13 +90,13 @@ entries are Taylor shifts and power-series quotients over $K$, and every step ab
 operations only. The result is the same at every root of $f$ up to the conjugation of $K$, since a
 field embedding $K \to \mathbb{C}$ sending $\alpha$ to a root carries the whole computation to the
 computation at that root. In particular the characteristic polynomial of the residue has
-coefficients in $K$, and when they are rational, as for every pull-back of a system defined over
-$\mathbb{Q}$ at a place lying over a rational point, the exponents are the same at all $d$ roots.
+coefficients in $K$, and when they are rational the exponents are the same at all $d$ roots.
 
 Exact arithmetic in $K$ was chosen over the alternative of reducing at primes where $f$ splits
 and reconstructing from two primes: the sizes in view are small, and arithmetic in a number field
-of small degree costs a constant factor over $\mathbb{Q}$, while the modular route would need a
-proof that the pivots and ranks of the reduction survive reduction modulo $p$, at each step.
+of small degree $d$ costs a factor of order $d^2$ per operation over $\mathbb{Q}$, while the
+modular route would need a proof that the pivots and ranks of the reduction survive reduction
+modulo $p$, at each step.
 
 ## What is returned
 
@@ -167,8 +167,12 @@ infinity (exponents doubled, since $dx/x = 2\,dt/t$ there up to a holomorphic te
 after a random rational change of basis with poles at the place, fixed seed, compared modulo
 $\mathbb{Z}$; Bessel's equation, regular at $0$ with exponents $\pm\nu$ and irregular of Poincaré
 rank one at infinity; a place at which every exponent is a non-negative integer, both Gauss with
-$c$ a negative integer and a pole created by a change of basis of $Y' = 0$; and the affine fit on
-Gauss with one parameter varied.
+$c$ a negative integer and a pole created by a change of basis of $Y' = 0$; the affine fit on
+Gauss with one parameter varied; and the example of Bar17 (slides 11-13), a system of rank four
+with a place $z^3 - 2$ of degree three, regular there and irregular at $0$, whose exponents at
+$z^3 - 2$ must agree modulo $\mathbb{Z}$ with those of the equivalent simple-pole system printed on
+the same slide. There the characteristic polynomial has a cubic factor irreducible over the residue
+field, which tests the non-split output.
 
 ## Out of scope
 

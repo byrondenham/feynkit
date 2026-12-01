@@ -91,6 +91,14 @@ from feynkit.degeneracy import (
     face_degeneracy,
     face_degeneracy_from_polynomial,
 )
+from feynkit.deq import (
+    LocalExponents,
+    Place,
+    fit_affine_exponents,
+    local_analysis,
+    local_exponents,
+    singular_places,
+)
 from feynkit.exporters import (
     KiraJob,
     kira_job,
@@ -259,4 +267,11 @@ __all__ = [
     "banana_series",
     "banana_terms",
     "lauricella_fc",
+    # Local analysis of linear differential systems
+    "LocalExponents",
+    "Place",
+    "fit_affine_exponents",
+    "local_analysis",
+    "local_exponents",
+    "singular_places",
 ]

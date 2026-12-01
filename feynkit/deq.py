@@ -45,6 +45,7 @@ import sympy as sp
 from .core.exceptions import ComputationError, ValidationError
 
 __all__ = [
+    "EXPONENT_SYMBOL",
     "LocalExponents",
     "Place",
     "fit_affine_exponents",
@@ -460,6 +461,8 @@ def _entry_parts(expr: sp.Expr, t: sp.Symbol) -> tuple[list[Fraction], list[Frac
     expr = sp.cancel(sp.together(sp.sympify(expr)))
     if expr == 0:
         return None
+    if expr.has(sp.Float):
+        raise ValidationError(f"entry {expr} has a floating-point coefficient; use rationals")
     num, den = sp.fraction(expr)
     try:
         pn = sp.Poly(num, t, domain=sp.QQ)
@@ -520,7 +523,7 @@ def singular_places(matrix: Any, variable: sp.Symbol) -> list[Place]:
         These are poles of the given M; a change of basis can create or remove apparent ones
         (design note, "Definitions").
     """
-    n, parts = _parse_matrix(matrix, variable)
+    _, parts = _parse_matrix(matrix, variable)
     factors: set[sp.Expr] = set()
     infinite = False
     for row in parts:
@@ -540,7 +543,6 @@ def singular_places(matrix: Any, variable: sp.Symbol) -> list[Place]:
     ]
     if infinite:
         places.append(Place(None, variable))
-    del n
     return places
 
 

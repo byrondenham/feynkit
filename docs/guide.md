@@ -3259,6 +3259,76 @@ The series takes milliseconds. The integral takes a few seconds at 10 digits and
 
 ---
 
+## Local analysis of linear systems
+
+`feynkit.deq` analyses a system $Y' = M(t)\,Y$ with $M$ a square matrix of rational functions of
+$t$ over $\mathbb{Q}$, at its poles. `singular_places(M, t)` lists the places where $M$ has a pole:
+monic irreducible polynomials in $t$, then infinity, where the system is read in $x = 1/t$ as
+$dY/dx = -x^{-2}M(1/x)\,Y$. `local_exponents(M, t, place)` returns a `LocalExponents` with the
+`pole_order` of the given matrix, whether the place is `regular`, and for a regular place the
+characteristic polynomial of a residue (`charpoly`), its irreducible `factors` and the
+`exponents` with multiplicities. `local_analysis(M, t)` does this at every pole. Every parameter
+must be a number; `fit_affine_exponents` handles one parameter by fitting affine functions to
+the exponents at several rational values and checking them at a further one.
+
+The method is the reduction to a simple pole of Lee (arXiv:1411.0911, Sec. 3), a form of Moser's
+reduction, run while Moser's criterion holds; when it fails at a positive Poincaré rank the place
+is irregular, and `poincare_rank` is the least rank any basis can reach. The arithmetic is exact,
+in the residue field $\mathbb{Q}[t]/(f)$ at a place $f$ of degree above one, where coefficients
+are written as polynomials in $t$ modulo $f$. A characteristic polynomial that does not split is
+returned as its irreducible factors; `exponents` then lists only the roots of the linear ones and
+`split` is false.
+
+The exponents depend on the basis. If $M$ already has a simple pole at the place, they are the
+eigenvalues of its residue, which a change of basis holomorphic and invertible there does not
+change. Under a change of basis with a pole at the place only the exponents modulo the integers,
+with multiplicities, are invariant: they give the eigenvalues $e^{2\pi i\lambda}$ of the local
+monodromy. `exponents_mod_one()` returns that part. The module reports every pole of $M$, including
+poles a change of basis could remove. Details and sources are in
+`docs/design/2026-12-01-linear-systems.md`.
+
+```python
+import sympy as sp
+
+from feynkit.deq import fit_affine_exponents, local_analysis, local_exponents
+
+x, a = sp.symbols("x a")
+b, c = sp.Rational(2, 7), sp.Rational(3, 5)
+# Gauss's equation in the basis (y, x(1 - x) y').
+m = sp.Matrix([[0, 1 / (x * (1 - x))], [a * b, ((a + b - 1) * x + 1 - c) / (x * (1 - x))]])
+for r in local_analysis(m.subs(a, sp.Rational(1, 3)), x):
+    print(r.place, r.pole_order, r.regular, r.exponent_list())
+
+# Bessel's equation in the basis (y, x y'): irregular at infinity.
+bessel = sp.Matrix([[0, 1 / x], [sp.Rational(1, 9) / x - x, 0]])
+r = local_exponents(bessel, x, sp.oo)
+print(r.regular, r.poincare_rank)
+
+# A residue whose characteristic polynomial lambda^2 - 2 does not split over Q.
+r = local_exponents(sp.Matrix([[0, 1 / x], [2 / x, 0]]), x, x)
+print(r.split, r.factors)
+
+values = [sp.Rational(1, 3), sp.Rational(1, 5), sp.Rational(1, 7)]
+print(fit_affine_exponents(m, x, a, sp.oo, values, sp.Rational(1, 11)))
+```
+
+prints
+
+```
+x 1 True [0, 2/5]
+x - 1 1 True [-2/105, 0]
+oo 2 True [2/7, 1/3]
+False 1
+False ((lambda**2 - 2, 1),)
+((2/7, 1), (a, 1))
+```
+
+The first three lines are the Riemann scheme of Gauss's equation, $\{0, 1 - c\}$,
+$\{0, c - a - b\}$ and $\{a, b\}$ at $a = 1/3$. At infinity the matrix has a pole of order two and the
+reduction gives $\{a, b\}$ exactly here, but in another basis it could give them shifted by integers.
+
+---
+
 ## The benchmark bank
 
 `feynkit.bank` holds integral families together with the numbers that papers have published for

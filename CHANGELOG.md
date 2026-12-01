@@ -171,6 +171,19 @@
 
 ### Added
 
+- `feynkit.deq`, the local analysis of a linear system $Y' = M(t)\,Y$ with $M$ a square matrix of
+  rational functions over $\mathbb{Q}$. `singular_places` lists the poles of $M$ (irreducible
+  polynomials and infinity); `local_exponents` decides whether a place is a regular singularity
+  and returns the local exponents there with multiplicities, and `local_analysis` does both at
+  every pole. The reduction to a simple pole follows Lee (arXiv:1411.0911, Sec. 3) with Moser's
+  criterion, in exact arithmetic over $\mathbb{Q}$ or over the residue field of a place of higher
+  degree. An irregular place comes with its least Poincaré rank; a characteristic polynomial that
+  does not split is returned as irreducible factors. Exponents are exact for a matrix that already
+  has a simple pole and are otherwise defined modulo the integers, which is what a change of basis
+  preserves. `fit_affine_exponents` fits exponents affine in one parameter from several rational
+  values and checks the fit at a further value. See the design note
+  `docs/design/2026-12-01-linear-systems.md` and the guide section "Local analysis of linear
+  systems".
 - `feynkit.monodromy`, exact arithmetic on monodromy tuples. `RootOfUnityField` maps the roots
   of unity $e^{\pi ix}$, $x$ rational, into a prime field $\mathbb{F}_p$ with
   $p \equiv 1 \bmod 2d$. `MonodromyTuple` checks product relations and commutations and computes

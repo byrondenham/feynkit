@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from fractions import Fraction as F
+from pathlib import Path
 
 import pytest
 import sympy as sp
@@ -326,6 +327,8 @@ def test_validation():
         local_exponents(sp.Matrix([[sp.Symbol("q") / x]]), x, x)
     with pytest.raises(ValidationError):
         local_exponents(sp.Matrix([[1 / x]]), x, x**2 - 1)
+    with pytest.raises(ValidationError):
+        local_exponents(sp.Matrix([[0.5 / x]]), x, x)
     res = local_exponents(sp.Matrix([[1 / x]]), x, Place(None, x))
     assert res.regular and res.pole_order == 1 and same(exps(res), [-1])
 
@@ -372,3 +375,12 @@ def test_barkatou_example_place_of_degree_three():
     assert sp.expand(cubic_b.subs(LAM, LAM - 4) - cubic_a) == 0
     assert dict(ra.exponents) == {sp.Integer(0): 1}
     assert dict(rb.exponents) == {sp.Integer(-4): 1}
+
+
+def test_guide_example_prints_what_the_guide_says(capsys: pytest.CaptureFixture[str]) -> None:
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "guide.md").read_text(encoding="utf-8")
+    section = guide.split("\n## Local analysis of linear systems\n", 1)[1]
+    code = section.split("```python\n", 1)[1].split("```", 1)[0]
+    expected = section.split("prints\n\n```\n", 1)[1].split("```", 1)[0]
+    exec(compile(code, "docs/guide.md", "exec"), {})
+    assert capsys.readouterr().out == expected

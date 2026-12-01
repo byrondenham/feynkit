@@ -1,0 +1,7 @@
+integralfamilies:
+  - name: "bubble"
+    loop_momenta: [l1]
+    top_level_sectors: [3]
+    propagators:
+      - ["l1+p1", "msq1"]
+      - ["l1", "msq2"]

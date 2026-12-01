@@ -1,0 +1,14 @@
+jobs:
+  - reduce_sectors:
+      reduce:
+        - {topologies: [bubble], sectors: [3], r: 3, s: 1}
+      select_integrals:
+        select_mandatory_list:
+          - [bubble, integrals]
+      run_symmetries: true
+      run_initiate: true
+      run_triangular: true
+      run_back_substitution: true
+  - kira2form:
+      target:
+        - [bubble, integrals]

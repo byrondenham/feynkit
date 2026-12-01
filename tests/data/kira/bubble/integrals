@@ -1,0 +1,8 @@
+bubble[0,1]
+bubble[0,2]
+bubble[1,0]
+bubble[1,1]
+bubble[1,2]
+bubble[2,-1]
+bubble[2,0]
+bubble[2,1]

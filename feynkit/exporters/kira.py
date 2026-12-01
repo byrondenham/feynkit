@@ -4,7 +4,9 @@ Kira inputs from an integral family.
 Kira (Maierhoefer, Usovitsch and Uwer, arXiv:1705.05610; Klappert, Lange, Maierhoefer and
 Usovitsch, arXiv:2008.06494) reads a job directory: ``jobs.yaml``, and under ``config`` the
 files ``integralfamilies.yaml`` and ``kinematics.yaml``. :func:`kira_job` writes their text
-from an :class:`~feynkit.family.IntegralFamily`; nothing here runs Kira.
+from an :class:`~feynkit.family.IntegralFamily`, and the ``read_*`` functions read back what a
+run wrote: the masters, the zero sectors, the sector mappings and the reductions. Nothing here
+runs Kira.
 
 Signs. Kira writes a propagator ``[q, m^2]`` as 1/(q^2 - m^2) (Weinzierl, Feynman Integrals,
 Springer 2022, App. J, Eq. J.259), feynkit's is 1/(-q^2 + m^2). Each function D_alpha is
@@ -32,6 +34,7 @@ __all__ = [
     "KiraJob",
     "kira_job",
     "read_masters",
+    "read_reductions",
     "read_sector_mappings",
     "read_trivial_sectors",
 ]
@@ -459,6 +462,81 @@ def read_sector_mappings(
             )
     keep = set(_below(out, propagators))
     return {s: t for s, t in out.items() if s in keep}
+
+
+_TARGET = re.compile(r"id\s+(\w+)\(\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*\)\s*=(.*?);", re.DOTALL)
+_WORD = re.compile(r"[A-Za-z_]\w*")
+
+
+def _coefficient(text: str, where: str) -> sp.Expr:
+    """A coefficient in Kira's FORM syntax: num(...), den(...), ``^`` for powers."""
+    text = text.strip() or "1"
+    names = set(_WORD.findall(text)) - {"num", "den"}
+    local: dict[str, object] = {w: sp.Symbol(w) for w in names}
+    x = sp.Dummy("x")
+    local["num"] = sp.Lambda(x, x)
+    local["den"] = sp.Lambda(x, 1 / x)
+    try:
+        value = sp.sympify(text.replace("^", "**"), locals=local)
+    except (sp.SympifyError, SyntaxError, TypeError) as err:
+        raise ValidationError(f"{where}: cannot read the coefficient {text!r}") from err
+    if not isinstance(value, sp.Expr):
+        raise ValidationError(f"{where}: cannot read the coefficient {text!r}")
+    return value
+
+
+def read_reductions(
+    directory: str | Path, name: str
+) -> dict[tuple[int, ...], dict[tuple[int, ...], sp.Expr]]:
+    """
+    The reductions that a Kira job with a list of integrals wrote, as {n: {m: c_m}}.
+
+    Reads ``results/<name>/kira_integrals.inc``, written by the ``kira2form`` step of a job
+    from :func:`kira_job` with ``integrals``. Each block ``id name(n) = + name(m)*(c) ... ;``
+    states J^K(n) = sum_m c_m J^K(m) in Kira's sign of the functions (see :class:`KiraJob`),
+    with the coefficients in Kira's names of the invariants and ``d`` for the dimension, as
+    SymPy expressions in plain symbols of those names. Masters are not listed as targets,
+    and a block with no terms is an integral that reduces to zero.
+
+    Raises
+    ------
+    ValidationError
+        If the file is missing, a block belongs to another family or has a term that is not
+        an integral times a coefficient, or an integral is listed twice.
+    """
+    text = _read(directory, "results", name, "kira_integrals.inc")
+    out: dict[tuple[int, ...], dict[tuple[int, ...], sp.Expr]] = {}
+    term = re.compile(rf"([+-])\s*{re.escape(name)}\(\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*\)")
+    end = 0
+    for block in _TARGET.finditer(text):
+        if text[end : block.start()].strip():
+            raise ValidationError(f"{name}: kira_integrals.inc has text outside an id block")
+        end = block.end()
+        family, indices, body = block.groups()
+        if family != name:
+            raise ValidationError(f"{name}: kira_integrals.inc reduces an integral of {family}")
+        target = tuple(int(x) for x in indices.split(","))
+        if target in out:
+            raise ValidationError(f"{name}: {target} is reduced twice")
+        where = f"{name}{list(target)}"
+        terms = list(term.finditer(body))
+        if body[: terms[0].start() if terms else len(body)].strip():
+            raise ValidationError(f"{where}: a term is not an integral times a coefficient")
+        row: dict[tuple[int, ...], sp.Expr] = {}
+        for k, match in enumerate(terms):
+            stop = terms[k + 1].start() if k + 1 < len(terms) else len(body)
+            rest = body[match.end() : stop].strip()
+            if rest and not rest.startswith("*"):
+                raise ValidationError(f"{where}: a term is not an integral times a coefficient")
+            master = tuple(int(x) for x in match.group(2).split(","))
+            value = _coefficient(rest[1:], where)
+            row[master] = row.get(master, sp.Integer(0)) + (
+                -value if match.group(1) == "-" else value
+            )
+        out[target] = row
+    if text[end:].strip():
+        raise ValidationError(f"{name}: kira_integrals.inc has text outside an id block")
+    return out
 
 
 def read_masters(directory: str | Path, name: str) -> tuple[tuple[int, ...], ...]:

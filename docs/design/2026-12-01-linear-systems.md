@@ -66,15 +66,31 @@ $\frac{x - x_2}{x}$ is $\frac{1}{x}$ times a unit at $0$, so locally the module 
 $T = \bar P + x^{-1}P$, $T^{-1} = \bar P + xP$, for which
 $$\tilde M = (\bar P + xP)\,M\,(\bar P + x^{-1}P) + x^{-1}P .$$
 Each step lowers $\operatorname{rank} A_0$, and when $A_0$ reaches zero $p$ drops by one
-(Lee14 p. 8). The loop stops with a simple pole (regular), or with $p \ge 1$ and either $A_0$ not
-nilpotent or the criterion failing: then $m(A) = \mu > 1$ and the place is irregular (BM14 pp. 3-4;
-Lee14 p. 8, "If at some step either of these two conditions fails, then the point is irregular").
+(Lee14 p. 8). The loop stops in one of three ways.
+
+- A simple pole: the place is regular.
+- $p \ge 1$, $A_0$ nilpotent and the criterion failing: the form is Moser-irreducible, so
+  $m(A) = \mu$, and $\mu = p + r/n > 1$ since $r \ge 1$; the place is irregular (BM14 pp. 3-4;
+  Bar17 slide 15).
+- $p \ge 1$ and $A_0$ not nilpotent: here Moser's rank need not be minimal. With
+  $A_0 = \operatorname{diag}(1, N)$, $N$ a nilpotent Jordan block of size two, and
+  $(A_1)_{32} = 0$, the polynomial $\theta$ vanishes identically, so a Moser reduction exists and
+  lowers $r$ while $p$ stays the same. What is used instead is that a nilpotent leading term is
+  necessary for any change of basis that lowers the Poincaré rank (Lee14 p. 4, citing Moser).
+  So no form at this place has Poincaré rank below $p \ge 1$, in particular no
+  simple pole, and the place is irregular (Bar17 slide 7). The underlying reason, a formal
+  solution whose exponential part has slope $p$, is not argued here or in the sources read.
+
+Lee14 p. 8 states both irregular cases together ("If at some step either of these two conditions
+fails, then the point is irregular").
 
 **Regularity is decided exactly**, by these two tests on exact matrices.
 
-For an irregular place the module also returns the Poincaré rank $p$ at which the loop stopped.
-That is the least Poincaré rank over all changes of basis: the stopping form has $m = \mu$ with
-$r \ge 1$, and a form of rank $p' \le p - 1$ would have $m \le p' + 1 \le p < m$.
+For an irregular place the module also returns the Poincaré rank $p$ at which the loop stopped,
+and this is the least Poincaré rank over all changes of basis. When $A_0$ is not nilpotent this is
+the necessary condition just quoted. When $A_0$ is nilpotent and the criterion fails, the
+stopping form has $m = \mu$ with $r \ge 1$, and a form of rank $p' \le p - 1$ would have
+$m \le p' + 1 \le p < \mu$, which is impossible.
 
 **Precision.** The module works with truncated Laurent series. One step needs the coefficient
 of $x^{k+1}$ of $M$ to produce that of $x^k$ of $\tilde M$, so each step costs one term. The rank

@@ -276,6 +276,18 @@ def test_irregular_point_with_non_nilpotent_leading_term():
     assert not res.regular and res.poincare_rank == 1
 
 
+def test_irregular_non_nilpotent_leading_term_with_moser_reducible_form():
+    # A0 = diag(1, N), N a nilpotent Jordan block, (A1)_32 = 0: Moser's theta vanishes, so the
+    # Moser rank can drop, but the Poincare rank cannot (design note, "The step").
+    a0 = sp.Matrix([[1, 0, 0], [0, 0, 1], [0, 0, 0]])
+    a1 = sp.Matrix([[2, -1, 3], [1, 1, -2], [4, 0, 5]])
+    lam = sp.Symbol("l")
+    det = sp.cancel(x**2 * (lam * sp.eye(3) + a0 / x + a1).det())
+    assert sp.expand(det.subs(x, 0)) == 0
+    res = local_exponents(a0 / x**2 + a1 / x, x, x)
+    assert not res.regular and res.poincare_rank == 1
+
+
 def test_apparent_higher_order_pole_is_regular():
     # Y' = 0 gauged by diag(1, x^-3)-type shears gives a pole of order above one at 0.
     tm = sp.Matrix([[1, x**-3], [0, 1]])

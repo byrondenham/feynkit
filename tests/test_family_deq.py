@@ -786,3 +786,39 @@ def test_guide_example_prints_what_the_guide_says(
     monkeypatch.chdir(root)
     exec(compile(code, "docs/guide.md", "exec"), {})
     assert capsys.readouterr().out == expected
+
+
+def test_read_reductions_bounds(tmp_path: Path) -> None:
+    """Inputs that would hang the reader or escape the parser's errors are rejected first."""
+    from feynkit.exporters import kira
+
+    root = tmp_path / "results" / "f"
+    root.mkdir(parents=True)
+    cases = {
+        "id f(1,1) = + f(1,0)*(3^99999999);\n": "an exponent above 64",
+        "id f(1,1) = + f(1,0)*(2^999999999);\n": "an exponent above 64",
+        "id f(1,1) = + f(1,0)*((d+1)^65);\n": "an exponent above 64",
+        "id f(1,1) = + f(1,0)*(2^" + "9" * 5000 + ");\n": "more than 4000 digits",
+        "id f(1,1) = + f(1,0)*(" + "(" * 5000 + "d" + ")" * 5000 + ");\n": "deeper than 100",
+        "id f(1,1) = + f(1,0)*(" + "-" * 5000 + "d);\n": "deeper than 100",
+        "id f(1,1) = + f(1,0)*(" + "num(" * 120 + "d" + ")" * 120 + ");\n": "deeper than 100",
+        "id f(1,1) = + f(1,0)*(" + "1" * 10000 + ");\n": "more than 4000 digits",
+        "id f(1," + "1" * 10000 + ") = + f(1,0)*(1);\n": "line 1: an index has more",
+        "id f(1,1) =\n + f(1," + "1" * 10000 + ")*(1);\n": "line 2: an index has more",
+    }
+    for text, message in cases.items():
+        (root / "kira_integrals.inc").write_text(text)
+        with pytest.raises(ValidationError, match=message):
+            read_reductions(tmp_path, "f", [])
+    # At the bounds the reader accepts.
+    (root / "kira_integrals.inc").write_text(
+        "id f(1,1) = + f(1,0)*(" + "(" * 99 + "d^64" + ")" * 99 + ");\n"
+    )
+    assert read_reductions(tmp_path, "f", []) == {(1, 1): {(1, 0): sp.Symbol("d") ** 64}}
+    assert kira.MAX_EXPONENT == 64 and kira.MAX_DEPTH == 100 and kira.MAX_DIGITS == 4000
+
+
+@pytest.mark.parametrize("name", ["../../outside", "a/b", "", "1f", "f\n", ".."])
+def test_read_reductions_rejects_a_name_that_is_not_a_word(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValidationError, match="family name"):
+        read_reductions(tmp_path, name, [])

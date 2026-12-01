@@ -468,6 +468,19 @@ def read_sector_mappings(
 _TARGET = re.compile(r"id\s+(\w+)\(\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*\)\s*=(.*?);", re.DOTALL)
 _TOKEN = re.compile(r"\s*(?:(\d+)|([A-Za-z_]\w*)|(\S))")
 
+#: The largest exponent the reduction reader accepts. Kira writes powers of the invariants and
+#: of the dimension, which stay small (at most 4 in the stored tables; a few tens in large
+#: reductions); a larger power would only make SymPy expand an enormous number or polynomial.
+MAX_EXPONENT = 64
+#: The most digits of a number in a reduction table, below Python's default limit of 4300
+#: digits for converting text to an integer.
+MAX_DIGITS = 4000
+#: The deepest nesting of parentheses, num(...), den(...) and unary signs in a coefficient.
+#: Kira nests a few levels; the bound keeps the recursive parser well inside Python's stack.
+MAX_DEPTH = 100
+#: The most digits of an index in an integral name(n1,...,nN).
+MAX_INDEX_DIGITS = 6
+
 
 class _Coefficient:
     """
@@ -476,13 +489,16 @@ class _Coefficient:
     The grammar is expr = term (("+" | "-") term)*, term = unary (("*" | "/") unary)*,
     unary = ("+" | "-") unary | power, power = atom ("^" integer)?, and atom = integer |
     name | "(" expr ")" | ("num" | "den") "(" expr ")". A name must be one of the given
-    symbols; an exponent is a non-negative integer literal. The value is built from SymPy's
+    symbols; an exponent is a non-negative integer literal of at most :data:`MAX_EXPONENT`; a
+    number has at most :data:`MAX_DIGITS` digits and the nesting is at most :data:`MAX_DEPTH`
+    deep. Every check is made before SymPy builds anything. The value is built from SymPy's
     constructors.
     """
 
     def __init__(self, text: str, symbols: dict[str, sp.Symbol], where: str) -> None:
         self.where = where
         self.symbols = symbols
+        self.depth = 0
         self.tokens: list[tuple[str, str]] = []
         position = 0
         text = text.rstrip()
@@ -492,6 +508,8 @@ class _Coefficient:
                 break
             number, word, other = match.groups()
             if number is not None:
+                if len(number) > MAX_DIGITS:
+                    self._fail(f"a number of more than {MAX_DIGITS} digits")
                 self.tokens.append(("number", number))
             elif word is not None:
                 self.tokens.append(("word", word))
@@ -544,11 +562,18 @@ class _Coefficient:
             self._fail("a division by zero")
         return sp.Pow(value, -1)
 
+    def _enter(self) -> None:
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            self._fail(f"a nesting deeper than {MAX_DEPTH}")
+
     def _unary(self) -> sp.Expr:
         token = self._peek()
         if token in (("op", "+"), ("op", "-")):
             self.position += 1
+            self._enter()
             value = self._unary()
+            self.depth -= 1
             return -value if token == ("op", "-") else value
         return self._power()
 
@@ -556,7 +581,10 @@ class _Coefficient:
         base = self._atom()
         if self._peek() == ("op", "^"):
             self.position += 1
-            exponent = int(self._take("number"))
+            digits = self._take("number")
+            if len(digits) > len(str(MAX_EXPONENT)) or int(digits) > MAX_EXPONENT:
+                self._fail(f"an exponent above {MAX_EXPONENT}")
+            exponent = int(digits)
             if base == 0 and exponent == 0:
                 self._fail("0^0")
             return sp.Pow(base, sp.Integer(exponent))
@@ -571,17 +599,37 @@ class _Coefficient:
         if kind == "number":
             return sp.Integer(int(value))
         if token == ("op", "("):
+            self._enter()
             inner = self._expr()
             self._take("op", ")")
+            self.depth -= 1
             return inner
         if kind == "word" and value in ("num", "den") and self._peek() == ("op", "("):
             self.position += 1
+            self._enter()
             inner = self._expr()
             self._take("op", ")")
+            self.depth -= 1
             return inner if value == "num" else self._inverse(inner)
         if kind == "word" and value in self.symbols:
             return self.symbols[value]
         self._fail(f"{value!r}")
+
+
+def _check_name(name: object) -> None:
+    """A family name, which becomes a path component: a word that starts with a letter."""
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        raise ValidationError(
+            f"the family name must be a word of letters, digits and underscores; got {name!r}"
+        )
+
+
+def _indices(text: str, where: str) -> tuple[int, ...]:
+    """The indices n1,...,nN of an integral, each of at most MAX_INDEX_DIGITS digits."""
+    parts = [x.strip() for x in text.split(",")]
+    if any(len(x.lstrip("-")) > MAX_INDEX_DIGITS for x in parts):
+        raise ValidationError(f"{where}: an index has more than {MAX_INDEX_DIGITS} digits")
+    return tuple(int(x) for x in parts)
 
 
 def read_reductions(
@@ -600,7 +648,9 @@ def read_reductions(
     names, ``+ - * /``, ``^`` with a non-negative integer exponent, parentheses, and
     ``num(...)`` and ``den(...)``, and built from SymPy's constructors. The only names allowed
     are ``d``, the dimension, and the invariants, in Kira's names (those of the job's
-    ``kinematics.yaml``); each becomes a plain SymPy symbol of that name.
+    ``kinematics.yaml``); each becomes a plain SymPy symbol of that name. Exponents above
+    :data:`MAX_EXPONENT`, numbers of more than :data:`MAX_DIGITS` digits, indices of more than
+    :data:`MAX_INDEX_DIGITS` digits and nesting deeper than :data:`MAX_DEPTH` are rejected.
 
     Parameters
     ----------
@@ -616,8 +666,11 @@ def read_reductions(
     ValidationError
         If the file is missing, a block belongs to another family or has a term that is not
         an integral times a coefficient, an integral is listed twice, or a coefficient has a
-        name, a function or a form outside the grammar; the message gives the line.
+        name, a function or a form outside the grammar or the bounds; the message gives the
+        line. Also if name is not a word of letters, digits and underscores starting with a
+        letter, which keeps the path inside the directory.
     """
+    _check_name(name)
     text = _read(directory, "results", name, "kira_integrals.inc")
     symbols = {"d": sp.Symbol("d")}
     for word in invariants:
@@ -638,7 +691,7 @@ def read_reductions(
         family, indices, body = block.groups()
         if family != name:
             raise ValidationError(f"{line(block.start())}: an integral of {family}")
-        target = tuple(int(x) for x in indices.split(","))
+        target = _indices(indices, line(block.start()))
         if target in out:
             raise ValidationError(f"{line(block.start())}: {target} is reduced twice")
         offset = block.start(3)
@@ -652,7 +705,7 @@ def read_reductions(
             where = line(offset + match.start())
             if rest and not rest.startswith("*"):
                 raise ValidationError(f"{where}: a term is not an integral times a coefficient")
-            master = tuple(int(x) for x in match.group(2).split(","))
+            master = _indices(match.group(2), where)
             value = _Coefficient(rest[1:], symbols, where).parse()
             row[master] = row.get(master, sp.Integer(0)) + (
                 -value if match.group(1) == "-" else value

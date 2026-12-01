@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import shutil
 import subprocess
 from fractions import Fraction
@@ -45,6 +46,8 @@ from feynkit.family_deq import (
 )
 
 DATA = Path(__file__).parent / "data" / "kira"
+BUBBLE_NAMES = ["msq1", "msq2", "s"]
+SUNRISE_NAMES = ["msq", "s"]
 D = sp.Symbol("D", positive=True)
 T = sp.Symbol("t")
 S = sp.Symbol("s")
@@ -350,34 +353,76 @@ def test_system_integrals() -> None:
 
 
 def test_read_reductions() -> None:
-    table = read_reductions(DATA / "vac", "vac")
+    table = read_reductions(DATA / "vac", "vac", ["m"])
     d, m = sp.symbols("d m")
     assert table == {(2, 1, 1): {(1, 1, 0): (d - 2) / (4 * m**4)}}
-    bubble_table = read_reductions(DATA / "bubble", "bubble")
+    bubble_table = read_reductions(DATA / "bubble", "bubble", BUBBLE_NAMES)
     assert (2, 0) in bubble_table and (1, 1) not in bubble_table
     assert bubble_table[(2, 0)] == {(1, 0): (d - 2) / (2 * sp.Symbol("msq1"))}
+
+
+def _evaluated(text: str) -> sp.Expr:
+    """A coefficient of a stored table by SymPy's own parser, for the comparison only."""
+    x = sp.Dummy()
+    names = set(re.findall(r"[A-Za-z_]\w*", text)) - {"num", "den"}
+    local = {w: sp.Symbol(w) for w in names}
+    local.update(num=sp.Lambda(x, x), den=sp.Lambda(x, 1 / x))
+    return sp.sympify(text.replace("^", "**"), locals=local)
+
+
+@pytest.mark.parametrize(
+    ("name", "invariants"), [("vac", ["m"]), ("bubble", BUBBLE_NAMES), ("sunrise", SUNRISE_NAMES)]
+)
+def test_parser_on_stored_tables(name: str, invariants: list[str]) -> None:
+    """Every coefficient that Kira wrote in the stored tables, read by the parser, equals the
+    same text read by SymPy's parser (on files of this repository only)."""
+    text = (DATA / name / "results" / name / "kira_integrals.inc").read_text()
+    table = read_reductions(DATA / name, name, invariants)
+    pieces = re.findall(rf"([+-]) {name}\(([-\d,]+)\)\*(\(.*?\))\s*$", text, re.MULTILINE)
+    targets = re.findall(rf"^id {name}\(([-\d,]+)\)", text, re.MULTILINE)
+    assert len(targets) == len(table) and pieces
+    count = sum(len(row) for row in table.values())
+    assert count == len(pieces)
+    seen = [c for row in table.values() for c in row.values()]
+    for (sign, _, coefficient), value in zip(pieces, seen, strict=True):
+        expected = _evaluated(coefficient)
+        assert sp.expand(value - (expected if sign == "+" else -expected)) == 0
 
 
 def test_read_reductions_errors(tmp_path: Path) -> None:
     root = tmp_path / "results" / "f"
     root.mkdir(parents=True)
     with pytest.raises(ValidationError, match="cannot read"):
-        read_reductions(tmp_path, "g")
+        read_reductions(tmp_path, "g", [])
     cases = {
         "id g(1,1) = + g(1,0)*(1);\n": "another family|of g",
         "id f(2,1) = + f(1,0)*(1);\nid f(2,1) = + f(1,0)*(2);\n": "twice",
         "junk\nid f(2,1) = + f(1,0)*(1);\n": "outside",
         "id f(2,1) = 3 + f(1,0)*(1);\n": "not an integral",
-        "id f(2,1) = + f(1,0)*(num(()));\n": "cannot read",
+        "id f(2,1) = + f(1,0)*(num(()));\n": "line 1: cannot read",
+        "id f(2,1) =\n + f(1,0)*(s.__class__);\n": "line 2: cannot read the character '\\.'",
+        "id f(2,1) = + f(1,0)*(__import__);\n": "cannot read '__import__'",
+        "id f(2,1) = + f(1,0)*(num(t));\n": "cannot read 't'",
+        "id f(2,1) = + f(1,0)*(exp(s));\n": "cannot read 'exp'",
+        "id f(2,1) = + f(1,0)*(num(s)^d);\n": "cannot read 'd'",
+        "id f(2,1) = + f(1,0)*(s^-1);\n": "cannot read '-'",
+        "id f(2,1) = + f(1,0)*(s^(2));\n": "cannot read '\\('",
+        "id f(2,1) = + f(1,0)*(s^2.5);\n": "cannot read the character '\\.'",
+        "id f(2,1) = + f(1,0)*(den(s-s));\n": "division by zero",
+        "id f(2,1) = + f(1,0)*(num(s);\n": "cannot read the end",
+        "id f(2,1) = + f(1,0)*(s s);\n": "cannot read 's'",
+        "id f(2,1) = + f(1,0)*(lambda);\n": "cannot read 'lambda'",
     }
     for text, message in cases.items():
         (root / "kira_integrals.inc").write_text(text)
         with pytest.raises(ValidationError, match=message):
-            read_reductions(tmp_path, "f")
+            read_reductions(tmp_path, "f", ["s"])
     (root / "kira_integrals.inc").write_text(
         "id f(2,1) =\n + f(1,0)*(num(d)*den(2))\n - f(0,1)\n;\nid f(3,-1) = ;\n"
     )
-    assert read_reductions(tmp_path, "f") == {
+    with pytest.raises(ValidationError, match="not the name"):
+        read_reductions(tmp_path, "f", ["a.b"])
+    assert read_reductions(tmp_path, "f", ["s"]) == {
         (2, 1): {(1, 0): sp.Symbol("d") / 2, (0, 1): -1},
         (3, -1): {},
     }
@@ -529,8 +574,8 @@ def test_kira_round_trip_bubble(tmp_path: Path) -> None:
     job.write(tmp_path / "system")
     _run_kira(tmp_path / "system")
     assert read_masters(tmp_path / "system", "bubble") == masters
-    fresh = read_reductions(tmp_path / "system", "bubble")
-    stored = read_reductions(DATA / "bubble", "bubble")
+    fresh = read_reductions(tmp_path / "system", "bubble", BUBBLE_NAMES)
+    stored = read_reductions(DATA / "bubble", "bubble", BUBBLE_NAMES)
     assert fresh.keys() == stored.keys()
     for n, row in fresh.items():
         assert row.keys() == stored[n].keys()

@@ -325,7 +325,8 @@ def kira_reductions(family: IntegralFamily, job: KiraJob, directory: str | Path)
         return -1 if sum(e for s, e in zip(job.signs, n, strict=True) if s < 0) % 2 else 1
 
     table: dict[Index, dict[Index, sp.Expr]] = {}
-    for n, row in read_reductions(directory, job.name).items():
+    kira_names = [symbol.name for symbol in names if symbol.name != "d"]
+    for n, row in read_reductions(directory, job.name, kira_names).items():
         table[n] = {m: sign(n) * sign(m) * c.xreplace(names) for m, c in row.items()}
     count = len(family.integral.graph.get_internal_edges())
     zero = read_trivial_sectors(directory, job.name, propagators=count)

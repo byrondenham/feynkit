@@ -24,6 +24,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
+from typing import NoReturn
 
 import sympy as sp
 
@@ -465,77 +466,200 @@ def read_sector_mappings(
 
 
 _TARGET = re.compile(r"id\s+(\w+)\(\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*\)\s*=(.*?);", re.DOTALL)
-_WORD = re.compile(r"[A-Za-z_]\w*")
+_TOKEN = re.compile(r"\s*(?:(\d+)|([A-Za-z_]\w*)|(\S))")
 
 
-def _coefficient(text: str, where: str) -> sp.Expr:
-    """A coefficient in Kira's FORM syntax: num(...), den(...), ``^`` for powers."""
-    text = text.strip() or "1"
-    names = set(_WORD.findall(text)) - {"num", "den"}
-    local: dict[str, object] = {w: sp.Symbol(w) for w in names}
-    x = sp.Dummy("x")
-    local["num"] = sp.Lambda(x, x)
-    local["den"] = sp.Lambda(x, 1 / x)
-    try:
-        value = sp.sympify(text.replace("^", "**"), locals=local)
-    except (sp.SympifyError, SyntaxError, TypeError) as err:
-        raise ValidationError(f"{where}: cannot read the coefficient {text!r}") from err
-    if not isinstance(value, sp.Expr):
-        raise ValidationError(f"{where}: cannot read the coefficient {text!r}")
-    return value
+class _Coefficient:
+    """
+    A parser for Kira's coefficients that never evaluates the text.
+
+    The grammar is expr = term (("+" | "-") term)*, term = unary (("*" | "/") unary)*,
+    unary = ("+" | "-") unary | power, power = atom ("^" integer)?, and atom = integer |
+    name | "(" expr ")" | ("num" | "den") "(" expr ")". A name must be one of the given
+    symbols; an exponent is a non-negative integer literal. The value is built from SymPy's
+    constructors.
+    """
+
+    def __init__(self, text: str, symbols: dict[str, sp.Symbol], where: str) -> None:
+        self.where = where
+        self.symbols = symbols
+        self.tokens: list[tuple[str, str]] = []
+        position = 0
+        text = text.rstrip()
+        while position < len(text):
+            match = _TOKEN.match(text, position)
+            if match is None:  # pragma: no cover - the pattern matches any non-space
+                break
+            number, word, other = match.groups()
+            if number is not None:
+                self.tokens.append(("number", number))
+            elif word is not None:
+                self.tokens.append(("word", word))
+            elif other in "+-*/^()":
+                self.tokens.append(("op", other))
+            else:
+                self._fail(f"the character {other!r}")
+            position = match.end()
+        self.position = 0
+
+    def _fail(self, what: str) -> NoReturn:
+        raise ValidationError(f"{self.where}: cannot read {what} in a coefficient")
+
+    def _peek(self) -> tuple[str, str] | None:
+        return self.tokens[self.position] if self.position < len(self.tokens) else None
+
+    def _take(self, kind: str, value: str | None = None) -> str:
+        token = self._peek()
+        if token is None or token[0] != kind or (value is not None and token[1] != value):
+            self._fail(f"{token[1]!r}" if token else "the end")
+        self.position += 1
+        return token[1]
+
+    def parse(self) -> sp.Expr:
+        if not self.tokens:
+            return sp.Integer(1)
+        value = self._expr()
+        if self._peek() is not None:
+            self._fail(f"{self._peek()[1]!r}")  # type: ignore[index]
+        return value
+
+    def _expr(self) -> sp.Expr:
+        terms = [self._term()]
+        while (token := self._peek()) in (("op", "+"), ("op", "-")):
+            self.position += 1
+            value = self._term()
+            terms.append(-value if token == ("op", "-") else value)
+        return sp.Add(*terms)
+
+    def _term(self) -> sp.Expr:
+        value = self._unary()
+        while (token := self._peek()) in (("op", "*"), ("op", "/")):
+            self.position += 1
+            other = self._unary()
+            value = sp.Mul(value, other if token == ("op", "*") else self._inverse(other))
+        return value
+
+    def _inverse(self, value: sp.Expr) -> sp.Expr:
+        if value == 0:
+            self._fail("a division by zero")
+        return sp.Pow(value, -1)
+
+    def _unary(self) -> sp.Expr:
+        token = self._peek()
+        if token in (("op", "+"), ("op", "-")):
+            self.position += 1
+            value = self._unary()
+            return -value if token == ("op", "-") else value
+        return self._power()
+
+    def _power(self) -> sp.Expr:
+        base = self._atom()
+        if self._peek() == ("op", "^"):
+            self.position += 1
+            exponent = int(self._take("number"))
+            if base == 0 and exponent == 0:
+                self._fail("0^0")
+            return sp.Pow(base, sp.Integer(exponent))
+        return base
+
+    def _atom(self) -> sp.Expr:
+        token = self._peek()
+        if token is None:
+            self._fail("the end")
+        kind, value = token
+        self.position += 1
+        if kind == "number":
+            return sp.Integer(int(value))
+        if token == ("op", "("):
+            inner = self._expr()
+            self._take("op", ")")
+            return inner
+        if kind == "word" and value in ("num", "den") and self._peek() == ("op", "("):
+            self.position += 1
+            inner = self._expr()
+            self._take("op", ")")
+            return inner if value == "num" else self._inverse(inner)
+        if kind == "word" and value in self.symbols:
+            return self.symbols[value]
+        self._fail(f"{value!r}")
 
 
 def read_reductions(
-    directory: str | Path, name: str
+    directory: str | Path, name: str, invariants: Iterable[str]
 ) -> dict[tuple[int, ...], dict[tuple[int, ...], sp.Expr]]:
     """
     The reductions that a Kira job with a list of integrals wrote, as {n: {m: c_m}}.
 
     Reads ``results/<name>/kira_integrals.inc``, written by the ``kira2form`` step of a job
     from :func:`kira_job` with ``integrals``. Each block ``id name(n) = + name(m)*(c) ... ;``
-    states J^K(n) = sum_m c_m J^K(m) in Kira's sign of the functions (see :class:`KiraJob`),
-    with the coefficients in Kira's names of the invariants and ``d`` for the dimension, as
-    SymPy expressions in plain symbols of those names. Masters are not listed as targets,
-    and a block with no terms is an integral that reduces to zero.
+    states J^K(n) = sum_m c_m J^K(m) in Kira's sign of the functions (see :class:`KiraJob`).
+    Masters are not listed as targets, and a block with no terms is an integral that reduces
+    to zero.
+
+    The file is not evaluated: each coefficient is parsed by a small grammar of integers,
+    names, ``+ - * /``, ``^`` with a non-negative integer exponent, parentheses, and
+    ``num(...)`` and ``den(...)``, and built from SymPy's constructors. The only names allowed
+    are ``d``, the dimension, and the invariants, in Kira's names (those of the job's
+    ``kinematics.yaml``); each becomes a plain SymPy symbol of that name.
+
+    Parameters
+    ----------
+    directory
+        The job directory after the run.
+    name
+        The name of the family in the job.
+    invariants
+        Kira's names of the invariants.
 
     Raises
     ------
     ValidationError
         If the file is missing, a block belongs to another family or has a term that is not
-        an integral times a coefficient, or an integral is listed twice.
+        an integral times a coefficient, an integral is listed twice, or a coefficient has a
+        name, a function or a form outside the grammar; the message gives the line.
     """
     text = _read(directory, "results", name, "kira_integrals.inc")
+    symbols = {"d": sp.Symbol("d")}
+    for word in invariants:
+        if not isinstance(word, str) or not NAME.match(word) or "__" in word:
+            raise ValidationError(f"{word!r} is not the name of an invariant")
+        symbols[word] = sp.Symbol(word)
     out: dict[tuple[int, ...], dict[tuple[int, ...], sp.Expr]] = {}
     term = re.compile(rf"([+-])\s*{re.escape(name)}\(\s*(-?\d+(?:\s*,\s*-?\d+)*)\s*\)")
+
+    def line(position: int) -> str:
+        return f"{name}: kira_integrals.inc, line {text.count(chr(10), 0, position) + 1}"
+
     end = 0
     for block in _TARGET.finditer(text):
         if text[end : block.start()].strip():
-            raise ValidationError(f"{name}: kira_integrals.inc has text outside an id block")
+            raise ValidationError(f"{line(end)}: text outside an id block")
         end = block.end()
         family, indices, body = block.groups()
         if family != name:
-            raise ValidationError(f"{name}: kira_integrals.inc reduces an integral of {family}")
+            raise ValidationError(f"{line(block.start())}: an integral of {family}")
         target = tuple(int(x) for x in indices.split(","))
         if target in out:
-            raise ValidationError(f"{name}: {target} is reduced twice")
-        where = f"{name}{list(target)}"
+            raise ValidationError(f"{line(block.start())}: {target} is reduced twice")
+        offset = block.start(3)
         terms = list(term.finditer(body))
         if body[: terms[0].start() if terms else len(body)].strip():
-            raise ValidationError(f"{where}: a term is not an integral times a coefficient")
+            raise ValidationError(f"{line(offset)}: a term is not an integral times a coefficient")
         row: dict[tuple[int, ...], sp.Expr] = {}
         for k, match in enumerate(terms):
             stop = terms[k + 1].start() if k + 1 < len(terms) else len(body)
             rest = body[match.end() : stop].strip()
+            where = line(offset + match.start())
             if rest and not rest.startswith("*"):
                 raise ValidationError(f"{where}: a term is not an integral times a coefficient")
             master = tuple(int(x) for x in match.group(2).split(","))
-            value = _coefficient(rest[1:], where)
+            value = _Coefficient(rest[1:], symbols, where).parse()
             row[master] = row.get(master, sp.Integer(0)) + (
                 -value if match.group(1) == "-" else value
             )
         out[target] = row
     if text[end:].strip():
-        raise ValidationError(f"{name}: kira_integrals.inc has text outside an id block")
+        raise ValidationError(f"{line(end)}: text outside an id block")
     return out
 
 

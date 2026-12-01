@@ -91,8 +91,12 @@ masters, the assembly stops with an error rather than mixing two bases.
 **Table.** The second job writes `results/<name>/kira_integrals.inc`, for FORM: blocks
 `id name(n1,...,nN) = + name(m)*(coefficient) ... ;`, with `num(...)` and `den(...)` around the
 numerator and denominator, `^` for powers, `d` for the dimension and the invariants under the
-names of the export. `read_reductions(directory, name)` reads it into
-`{n: {m: coefficient}}` in Kira's sign and names. Masters do not appear as targets. An integral
+names of the export. `read_reductions(directory, name, invariants)` reads it into
+`{n: {m: coefficient}}` in Kira's sign and names. The file is not evaluated: a small
+recursive-descent parser reads integers, names, `+ - * /`, `^` with a non-negative integer
+exponent (the only powers Kira writes), parentheses, `num(...)` and `den(...)`, and builds the
+coefficient from SymPy's constructors; the only names it accepts are `d` and the invariants of
+the job, and anything else is an error that names the line. Masters do not appear as targets. An integral
 of a zero sector reduces to zero; the zero sectors are read from `sectormappings/<name>/
 trivialsector` (`read_trivial_sectors`).
 
@@ -144,7 +148,7 @@ assembled system must satisfy, is a further check on every family.
 - `line_system(family, masters, reductions, base, direction, dimension=None, variable=None)`:
   $M(t)$.
 
-`feynkit/exporters/kira.py`: `read_reductions(directory, name)`.
+`feynkit/exporters/kira.py`: `read_reductions(directory, name, invariants)`.
 
 feynkit does not run Kira. The tests that do are skipped unless the environment variables
 `FEYNKIT_KIRA` (the binary) and `FERMATPATH` are set; the assembly is tested without Kira from

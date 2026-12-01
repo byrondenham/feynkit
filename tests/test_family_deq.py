@@ -764,7 +764,7 @@ def test_triangle_homogeneity_and_line() -> None:
     assert (total - sp.diag(*[D / 2 - sum(m) for m in masters])).applyfunc(sp.cancel) == sp.zeros(
         4, 4
     )
-    base = {MSQ: 1, P2: Fraction(1, 2), P3: -3}
+    base: dict[object, int | Fraction] = {MSQ: 1, P2: Fraction(1, 2), P3: -3}
     direction = {P2: 1, P3: 2}
     dim = Fraction(37, 10)
     system = line_system(family, masters, reductions, base, direction, dimension=dim)
@@ -773,3 +773,16 @@ def test_triangle_homogeneity_and_line() -> None:
     assert (system - expected).applyfunc(sp.cancel) == sp.zeros(4, 4)
     results = local_analysis(system, T)
     assert all(r.regular for r in results)
+
+
+def test_guide_example_prints_what_the_guide_says(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs" / "guide.md").read_text(encoding="utf-8")
+    section = guide.split("\n## Differential equations of a family\n", 1)[1].split("\n## ", 1)[0]
+    code = section.split("```python\n", 1)[1].split("```", 1)[0]
+    expected = section.split("prints\n\n```\n", 1)[1].split("```", 1)[0]
+    monkeypatch.chdir(root)
+    exec(compile(code, "docs/guide.md", "exec"), {})
+    assert capsys.readouterr().out == expected

@@ -3329,6 +3329,85 @@ reduction gives $\{a, b\}$ exactly here, but in another basis it could give them
 
 ---
 
+## Differential equations of a family
+
+`feynkit.family_deq` builds the system $Y' = M\,Y$ of the master integrals of a complete
+`IntegralFamily` from IBP reductions. `family_invariants(family)` lists the symbols the integrals
+depend on: those of the Gram matrix of the external momenta and the squared masses.
+`derivative(family, n, x)` writes $\partial_x J(n)$ as a combination of integrals of the family,
+`{index: coefficient}`: a mass by $\partial_{m^2} D^{-\nu} = -\nu D^{-\nu-1}$, an external
+invariant through $p_j \cdot \partial/\partial p_k$ acting on the integrand and the inverse Gram
+matrix (Argeri and Mastrolia, arXiv:0707.4037, Sec. 4.1).
+
+The reductions come from Kira, which feynkit does not ship or run. A first job,
+`kira_job(family, name=...)`, gives the masters (`read_masters`); `system_integrals(family,
+masters)` lists the integrals their derivatives need; a second job,
+`kira_job(family, name=..., integrals=...)`, reduces them, and `kira_reductions(family, job,
+directory)` reads its table into the family's signs and symbols. The table is parsed by a small
+grammar, never evaluated. `connection_matrix(family, masters, reductions, x)` gives $M^x$ in the
+invariants and the dimension, and `line_system(family, masters, reductions, base, direction,
+dimension=...)` the matrix along $z(t) = z_0 + t\,v$, with rational $z_0$, $v$ and dimension,
+which `feynkit.deq` takes. Details and sources are in `docs/design/2026-12-01-family-systems.md`.
+
+The example reads a reduction table stored with the tests, for the bubble with masses
+$m_1^2 = $ `msq1` and $m_2^2 = $ `msq2`, and so needs no IBP program; run it from the root of the
+repository.
+
+```python
+import sympy as sp
+
+from feynkit import FeynmanIntegral
+from feynkit.core import Edge, Graph
+from feynkit.deq import local_analysis
+from feynkit.exporters import kira_job, read_masters
+from feynkit.family import IntegralFamily
+from feynkit.family_deq import derivative, kira_reductions, line_system, system_integrals
+
+s = sp.Symbol("s")
+msq1, msq2 = sp.symbols("msq1 msq2", positive=True)
+edges = [
+    Edge(idx=1, v1=1, v2=2, is_internal=True, mass=sp.sqrt(msq1)),
+    Edge(idx=2, v1=2, v2=1, is_internal=True, mass=sp.sqrt(msq2)),
+    Edge(idx=3, v1=1, v2=3, is_internal=False),
+    Edge(idx=4, v1=2, v2=4, is_internal=False),
+]
+graph = Graph(internal_vertices=2, external_legs=2, edges=edges)
+family = IntegralFamily.from_integral(FeynmanIntegral(graph, momentum_products={(1, 2): -s}))
+print(derivative(family, (1, 1), s))
+
+run = "tests/data/kira/bubble"
+masters = read_masters(run, "bubble")
+job = kira_job(family, name="bubble", integrals=system_integrals(family, masters))
+reductions = kira_reductions(family, job, run)
+t = sp.Symbol("t")
+m = line_system(
+    family, masters, reductions, {s: 0, msq1: 1, msq2: 4}, {s: 1}, dimension=sp.Rational(37, 10)
+)
+print(masters)
+for r in local_analysis(m, t):
+    print(r.place, r.exponent_list())
+```
+
+prints
+
+```
+{(1, 1): -1/(2*s), (2, 0): 1/(2*s), (2, 1): (msq1 - msq2 + s)/(2*s)}
+((0, 1), (1, 0), (1, 1))
+t [-17/20, 0, 0]
+t - 9 [0, 0, 7/20]
+t - 1 [0, 0, 7/20]
+oo [0, 0, 3/20]
+```
+
+The bubble's exponents are those of Remiddi's equation (arXiv:hep-th/9711188, Eq. (21), p. 7),
+with $D = 37/10$: $1 - D/2$ at $p^2 = 0$, $(D - 3)/2$ at the threshold $p^2 = 9$ and the
+pseudo-threshold $p^2 = 1$, and $(4 - D)/2$ at infinity, in powers of $1/p^2$; the two tadpoles add
+$0$ twice. The tests also check the equal-mass sunrise against Weinzierl's system (Feynman
+Integrals, Eq. (6.87), p. 175) and Laporta and Remiddi's second-order equation
+(arXiv:hep-ph/0406160, Eq. (2.9), p. 3).
+
+---
+
 ## The benchmark bank
 
 `feynkit.bank` holds integral families together with the numbers that papers have published for

@@ -184,6 +184,23 @@
   values and checks the fit at a further value. See the design note
   `docs/design/2026-12-01-linear-systems.md` and the guide section "Local analysis of linear
   systems".
+- `feynkit.family_deq`, the differential equations of an integral family from IBP reductions.
+  `derivative` writes the derivative of a family integral in a squared mass or an invariant of
+  the external momenta as a combination of integrals of the family, through
+  $p_j \cdot \partial/\partial p_k$ and the inverse Gram matrix (Argeri and Mastrolia,
+  arXiv:0707.4037, Sec. 4.1). `system_integrals` lists what a Kira job must reduce for a set of
+  masters, `kira_reductions` reads the reductions into the family's signs and symbols,
+  `connection_matrix` gives the matrix of the masters in one invariant, and `line_system` the
+  matrix along a line $z_0 + t\,v$ with rational $z_0$, $v$ and dimension, in the form
+  `feynkit.deq` takes. Checked against Remiddi's equation for the bubble with two masses
+  (arXiv:hep-th/9711188, Eqs. (20)-(21)), Weinzierl's systems for the equal-mass bubble and
+  sunrise (Feynman Integrals, Eqs. (6.66) and (6.87)) and Laporta and Remiddi's second-order
+  equation for the sunrise (arXiv:hep-ph/0406160, Eq. (2.9)). See the design note
+  `docs/design/2026-12-01-family-systems.md` and the guide section "Differential equations of a
+  family".
+- `feynkit.exporters.read_reductions` reads the table `kira_integrals.inc` that a Kira job with
+  a list of integrals writes. It parses the coefficients with a small grammar and does not
+  evaluate the file; the only names it accepts are the dimension and the given invariants.
 - `feynkit.monodromy`, exact arithmetic on monodromy tuples. `RootOfUnityField` maps the roots
   of unity $e^{\pi ix}$, $x$ rational, into a prime field $\mathbb{F}_p$ with
   $p \equiv 1 \bmod 2d$. `MonodromyTuple` checks product relations and commutations and computes

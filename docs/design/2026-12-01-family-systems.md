@@ -16,6 +16,8 @@ form `feynkit.deq` takes.
   arXiv:hep-ph/9912329. Printed page numbers.
 - Rem97: E. Remiddi, "Differential equations for Feynman graph amplitudes",
   arXiv:hep-th/9711188. Printed page numbers, read from the page images.
+- LR04: S. Laporta and E. Remiddi, "Analytic treatment of the two loop equal mass sunrise
+  graph", arXiv:hep-ph/0406160. Printed page numbers, read from the page image.
 
 ## Conventions
 
@@ -131,8 +133,10 @@ entries exactly, and the exponents at $p^2 = 0$, the pseudo-threshold $(m_1 - m_
 threshold $(m_1 + m_2)^2$ and infinity against the residues of Eq. (21). The equal-mass bubble
 against Wei22 Eq. (6.66), p. 170. The equal-mass sunrise against the system of Wei22
 Eqs. (6.84)-(6.87), p. 175, with $x = -p^2/m^2$, $m^2 = 1$, and the second-order equation of its top
-sector that follows. A triangle with two invariants: the integrability condition, exactly, at one
-rational point. The homogeneity relation $\sum_x w_x\, x\, M^x = \operatorname{diag}(LD/2 - |m_i|)$
+sector derived from the assembled system against LR04 Eq. (2.9), p. 3 ($z = -p^2$ there). A
+triangle with equal masses, $p_1^2 = 0$ and two external invariants $p_2^2$, $p_3^2$: the
+integrability condition for every pair of invariants, exactly, at one rational point, and a line
+that is not a coordinate axis. The homogeneity relation $\sum_x w_x\, x\, M^x = \operatorname{diag}(LD/2 - |m_i|)$
 (Wei22 Eq. (6.51), p. 168, with $w_x = 1$ for an invariant of mass dimension two), which every
 assembled system must satisfy, is a further check on every family.
 

@@ -398,6 +398,14 @@ def _below(ids: Iterable[int], propagators: int | None) -> Iterable[int]:
     return (i for i in ids if i < 1 << propagators)
 
 
+def _check_name(name: object) -> None:
+    """A family name, which becomes a path component: a word that starts with a letter."""
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        raise ValidationError(
+            f"the family name must be a word of letters, digits and underscores; got {name!r}"
+        )
+
+
 def read_trivial_sectors(
     directory: str | Path, name: str, *, propagators: int | None = None
 ) -> frozenset[int]:
@@ -411,8 +419,10 @@ def read_trivial_sectors(
     Raises
     ------
     ValidationError
-        If the file is missing or is not a comma-separated list of integers.
+        If the file is missing or is not a comma-separated list of integers, or the name
+        is not a word that starts with a letter.
     """
+    _check_name(name)
     text = _read(directory, "sectormappings", name, "trivialsector").strip()
     try:
         ids = [int(x) for x in text.split(",")] if text else []
@@ -439,8 +449,10 @@ def read_sector_mappings(
     Raises
     ------
     ValidationError
-        If the file is missing or malformed, or a sector is mapped to two others.
+        If the file is missing or malformed, a sector is mapped to two others, or the name
+        is not a word that starts with a letter.
     """
+    _check_name(name)
     out: dict[int, int] = {}
     for number, line in enumerate(
         _read(directory, "sectormappings", name, "sectorRelations").splitlines(), 1
@@ -616,14 +628,6 @@ class _Coefficient:
         self._fail(f"{value!r}")
 
 
-def _check_name(name: object) -> None:
-    """A family name, which becomes a path component: a word that starts with a letter."""
-    if not isinstance(name, str) or not NAME.fullmatch(name):
-        raise ValidationError(
-            f"the family name must be a word of letters, digits and underscores; got {name!r}"
-        )
-
-
 def _indices(text: str, where: str) -> tuple[int, ...]:
     """The indices n1,...,nN of an integral, each of at most MAX_INDEX_DIGITS digits."""
     parts = [x.strip() for x in text.split(",")]
@@ -726,8 +730,10 @@ def read_masters(directory: str | Path, name: str) -> tuple[tuple[int, ...], ...
     Raises
     ------
     ValidationError
-        If neither file exists or a line is not ``name[n1,...,nN]  # sector``.
+        If neither file exists, a line is not ``name[n1,...,nN]  # sector``, or the name is
+        not a word that starts with a letter.
     """
+    _check_name(name)
     root = Path(directory) / "results" / name
     path = "masters.final" if (root / "masters.final").exists() else "masters"
     out = []

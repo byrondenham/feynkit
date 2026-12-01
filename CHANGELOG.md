@@ -201,6 +201,7 @@
 - `feynkit.exporters.read_reductions` reads the table `kira_integrals.inc` that a Kira job with
   a list of integrals writes. It parses the coefficients with a small grammar and does not
   evaluate the file; the only names it accepts are the dimension and the given invariants.
+  Exponents above 64, numbers of more than 4000 digits and nesting deeper than 100 are rejected.
 - `feynkit.monodromy`, exact arithmetic on monodromy tuples. `RootOfUnityField` maps the roots
   of unity $e^{\pi ix}$, $x$ rational, into a prime field $\mathbb{F}_p$ with
   $p \equiv 1 \bmod 2d$. `MonodromyTuple` checks product relations and commutations and computes
@@ -788,6 +789,9 @@
 
 ### Changed
 
+- `read_masters`, `read_sector_mappings` and `read_trivial_sectors` reject a family name that
+  is not a word of letters, digits and underscores starting with a letter, as `kira_job` does,
+  so that the name cannot lead outside the job directory; they read such a path before.
 - Tests have a wall-clock limit from pytest-timeout (300 s, and 1200 s for the
   slow and examples tiers), so that a hung computation fails the test instead
   of stalling the suite; `--timeout=0` removes it.

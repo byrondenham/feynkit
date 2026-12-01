@@ -493,3 +493,14 @@ def test_guide_example(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     shown = [line[2:] for line in block.splitlines() if line.startswith("# ")]
     assert shown == job.integralfamilies.splitlines()
     assert (tmp_path / "doublebox_run" / "jobs.yaml").read_text() == job.jobs
+
+
+@pytest.mark.parametrize(
+    "reader", [read_masters, read_sector_mappings, read_trivial_sectors], ids=lambda f: f.__name__
+)
+def test_readers_reject_a_name_that_leaves_the_directory(reader, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """A name becomes a path component, so it must be a word that starts with a letter."""
+    outside = tmp_path / "outside"
+    (outside / "masters").parent.mkdir(parents=True)
+    with pytest.raises(ValidationError, match="family name"):
+        reader(tmp_path / "job", "../outside")

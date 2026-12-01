@@ -60,7 +60,9 @@ def test_values_are_exact_rationals_or_linear_combinations(
 ) -> None:
     main(["analyse", BOX, "--set", "p1^2=-3/2", "--set", "s12 = 2*p2^2 + (p3^2 - 1)/3", "-s"])
     out = capsys.readouterr().out
-    assert "-3/2" in out and "0.5" not in out
+    # The closing "Done in 0.5s" line is a timing, not a value.
+    values = "\n".join(ln for ln in out.splitlines() if not ln.lstrip().startswith("Done in "))
+    assert "-3/2" in out and "0.5" not in values
     assert "s12" not in out.split("Symanzik polynomials", 1)[1]
 
 

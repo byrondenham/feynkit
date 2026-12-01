@@ -1,0 +1,4 @@
+triangle[0,0,1] # 4
+triangle[0,1,1] # 6
+triangle[1,1,0] # 3
+triangle[1,1,1] # 7

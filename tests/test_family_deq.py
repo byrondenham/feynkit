@@ -695,3 +695,81 @@ def test_sunrise_exponents() -> None:
             roots = sp.solve(r * (r - 1) + p0 * r, r)
         modulo = sorted(sp.Rational(x) % 1 for x in [0, *roots])
         assert result.exponents_mod_one() == [Fraction(int(x.p), int(x.q)) for x in modulo]
+
+
+# ---------------------------------------------------------------------------
+# A triangle with two external invariants
+# ---------------------------------------------------------------------------
+
+
+def triangle_two() -> IntegralFamily:
+    """Equal masses msq; p1^2 = 0, p2^2 = q2sq, p3^2 = q3sq."""
+    edges = [
+        Edge(idx=e, v1=a, v2=b, is_internal=True, mass=sp.sqrt(MSQ))
+        for e, (a, b) in enumerate([(1, 2), (2, 3), (3, 1)], 1)
+    ]
+    edges += [Edge(idx=4 + j, v1=v, v2=4 + j, is_internal=False) for j, v in enumerate((1, 2, 3))]
+    products = {(1, 2): (P3 - P2) / 2, (1, 3): (P2 - P3) / 2, (2, 3): -(P2 + P3) / 2}
+    graph = Graph(internal_vertices=3, external_legs=3, edges=edges)
+    return IntegralFamily.from_integral(FeynmanIntegral(graph, momentum_products=products))
+
+
+def _triangle_system() -> tuple[IntegralFamily, tuple[tuple[int, ...], ...], Reductions]:
+    family = triangle_two()
+    masters = read_masters(DATA / "triangle", "triangle")
+    job = kira_job(family, name="triangle", integrals=system_integrals(family, masters))
+    return family, masters, kira_reductions(family, job, DATA / "triangle")
+
+
+def test_triangle_inputs_are_the_stored_run() -> None:
+    family, masters, _ = _triangle_system()
+    assert masters == ((0, 0, 1), (0, 1, 1), (1, 1, 0), (1, 1, 1))
+    job = kira_job(family, name="triangle", integrals=system_integrals(family, masters))
+    for path, text in job.files().items():
+        assert (DATA / "triangle" / path).read_text() == text
+
+
+def test_triangle_integrability() -> None:
+    """d_x M^y - d_y M^x + [M^y, M^x] = 0 for every pair of invariants, exactly at one
+    rational point with the dimension kept as a symbol (Wei22 Eq. (6.57), p. 169, for A = -M)."""
+    family, masters, reductions = _triangle_system()
+    invariants = family_invariants(family)
+    assert invariants == (MSQ, P2, P3)
+    matrices = {x: connection_matrix(family, masters, reductions, x) for x in invariants}
+    point = {MSQ: sp.Rational(2), P2: sp.Rational(1, 3), P3: sp.Rational(7, 5)}
+    for i, x in enumerate(invariants):
+        for y in invariants[i + 1 :]:
+            mx, my = matrices[x], matrices[y]
+            curvature = my.diff(x) - mx.diff(y) + my * mx - mx * my
+            assert curvature.subs(point).applyfunc(sp.cancel) == sp.zeros(4, 4)
+    # A wrong sign of the commutator is not zero: the check has power.
+    wrong = (
+        matrices[P3].diff(P2)
+        - matrices[P2].diff(P3)
+        - (matrices[P3] * matrices[P2] - matrices[P2] * matrices[P3])
+    )
+    assert wrong.subs(point).applyfunc(sp.cancel) != sp.zeros(4, 4)
+
+
+def test_triangle_homogeneity_and_line() -> None:
+    """sum_x x M^x = diag(D/2 - |m_i|) (Wei22 Eq. (6.51), p. 168), and the system on a line
+    that is not a coordinate axis is sum_x v_x M^x on that line."""
+    family, masters, reductions = _triangle_system()
+    total = sp.zeros(4, 4)
+    matrices = {
+        x: connection_matrix(family, masters, reductions, x) for x in family_invariants(family)
+    }
+    for x, m in matrices.items():
+        total += x * m
+    assert (total - sp.diag(*[D / 2 - sum(m) for m in masters])).applyfunc(sp.cancel) == sp.zeros(
+        4, 4
+    )
+    base = {MSQ: 1, P2: Fraction(1, 2), P3: -3}
+    direction = {P2: 1, P3: 2}
+    dim = Fraction(37, 10)
+    system = line_system(family, masters, reductions, base, direction, dimension=dim)
+    on_line = {MSQ: 1, P2: sp.Rational(1, 2) + T, P3: -3 + 2 * T, D: sp.Rational(37, 10)}
+    expected = (matrices[P2] + 2 * matrices[P3]).subs(on_line)
+    assert (system - expected).applyfunc(sp.cancel) == sp.zeros(4, 4)
+    results = local_analysis(system, T)
+    assert all(r.regular for r in results)

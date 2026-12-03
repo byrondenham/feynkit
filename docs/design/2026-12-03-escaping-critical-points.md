@@ -102,7 +102,8 @@ ramification index $r$, the slope between $\tau_a > \tau_b$ is
 $$v + \frac{\log|1 + \alpha\tau_b^{1/r}| - \log|1 + \alpha\tau_a^{1/r}|}{\log\tau_b - \log\tau_a}
 = v + O\Big(\frac{|\alpha|\,\tau_a^{1/r}}{\log(\tau_a/\tau_b)}\Big).$$
 So each slope is rounded to the nearest rational $q$ of denominator at most `max_denominator`
-(default 6); with $r$ the least common denominator of the candidates of a point, both slopes of
+(default 6); with $r$ the least common denominator of the candidates of a point, the Hessian's included
+(a cusp $G = (x - 1)^3 + z$ has $v(x) = 0$, $v(G) = 1$ and $v(\det H) = -1/2$), both slopes of
 every quantity must lie within
 $$100\, \tau_a^{1/r} / \log(\tau_a/\tau_b)$$
 of $q$, or within $10^{-12}$, and that bound must be below half the least distance between two
@@ -145,5 +146,9 @@ $v(u_e) = -1$ and $v(G) = -2$, at $s = 0$ three branches with $v(u_e) = 0$ and $
 - Valuations with denominators above `max_denominator`, or Puiseux coefficients so large that
   the slopes have not settled by $\tau = 10^{-30}$, are refused, not guessed; a smaller steps
   sequence or a larger one can be passed.
+- The acceptance rule checks that each slope lies within the bound of a rational of denominator
+  at most `max_denominator`, not that the slopes converge. A valuation whose true denominator is
+  above `max_denominator` is refused, or, for a very large denominator, could be mistaken for a
+  nearby rational of small denominator.
 - The function does not certify the valuations: an exact Newton-polygon computation over
   $\mathbb{Q}(\tau)$ would, but costs far more beyond a few variables.

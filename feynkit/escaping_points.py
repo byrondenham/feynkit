@@ -7,7 +7,7 @@ Phi = sum_e nu_e log u_e - (D/2) log G has finitely many critical points on the 
 Comput. Phys. Commun. 303 (2024) 109278, proof of Theorem 3.1, after Huh 2013). Along a line
 z(tau) in parameter space through a point tau = 0 where that number drops, some critical points
 leave X: each is a branch u(tau) of Puiseux series, u_e ~ c_e tau^(v_e) with rational v_e, and the
-vectors of valuations are tropical critical points (Agostini, Brysiewicz, Fevola, Kuehne, Sturmfels
+vectors of valuations are tropical critical points (Agostini, Brysiewicz, Fevola, Kühne, Sturmfels
 and Telen, Likelihood degenerations, Adv. Math. 414 (2023) 108863).
 
 escaping_critical_points finds the escaping branches and their valuations. At a few small rational
@@ -643,7 +643,7 @@ def escaping_critical_points(
     torus, number |chi(X)| (Fevola, Mizera and Telen 2024, proof of Theorem 3.1). Where that number
     drops at tau = 0, the critical points that leave X are branches u(tau) of Puiseux series,
     u_e ~ c_e tau^(v_e), and their valuation vectors are tropical critical points (Agostini,
-    Brysiewicz, Fevola, Kuehne, Sturmfels and Telen, Likelihood degenerations, Adv. Math. 414
+    Brysiewicz, Fevola, Kühne, Sturmfels and Telen, Likelihood degenerations, Adv. Math. 414
     (2023) 108863). A branch escapes when some v(u_e) or v(G) is not 0. This function returns,
     for every group of escaping branches with the same valuations, v(u_e), v(G), v(det H), H the
     Hessian of Phi = sum_e nu_e log u_e - (D/2) log G, the ramification and leading

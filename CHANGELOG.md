@@ -171,6 +171,21 @@
 
 ### Added
 
+- `feynkit.escaping_points.escaping_critical_points`, which finds the critical points of
+  $\sum_e \nu_e \log u_e - (D/2) \log G$ that leave the complement of $\{G = 0\}$ in the torus as
+  one parameter of $G$ approaches a special value along a line, and returns, for each group of
+  escaping branches with the same rates, the valuations of the coordinates, of $G$ and of the
+  determinant of the Hessian (in logarithmic coordinates, or affine ones on request), the
+  ramification and leading coefficients, with the counts of `critical_point_count` at a generic
+  point of the line and at the special point. msolve gives the critical points exactly as a
+  rational univariate representation at three small values of the parameter, python-flint
+  isolates them in ball arithmetic, and the valuations are the slopes of the logarithms, accepted
+  only within a tolerance that allows for ramified branches and checked at a second draw of the
+  exponents; the number of escaping branches must equal the drop of the count. It needs msolve
+  and python-flint. Checked on the bubble at its threshold and with equal masses at $s = 0$, and
+  on the sunrise at its threshold, pseudo-thresholds and $s = 0$. See the design note
+  `docs/design/2026-12-03-escaping-critical-points.md` and the guide section "Escaping critical
+  points".
 - `feynkit.deq`, the local analysis of a linear system $Y' = M(t)\,Y$ with $M$ a square matrix of
   rational functions over $\mathbb{Q}$. `singular_places` lists the poles of $M$ (irreducible
   polynomials and infinity); `local_exponents` decides whether a place is a regular singularity

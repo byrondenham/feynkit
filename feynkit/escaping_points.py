@@ -506,18 +506,20 @@ def _accept(
     taus: Sequence[float],
     spans: tuple[float, float],
     max_denominator: int,
+    ramification: int | None = None,
 ) -> tuple[tuple[Fraction, ...], float] | None:
     """The valuations the two slope estimates of each quantity agree on, or None.
 
     Each quantity takes the rational of denominator at most max_denominator nearest its later
-    slope; r is the least common denominator of those. Both slopes of every quantity must lie
+    slope; r is ``ramification`` when given, else the least common denominator of those. Both
+    slopes of every quantity must lie
     within _TOLERANCE |tau_a|^(1/r) / log(tau_a / tau_b) of it, tau_a being the larger value of
     tau the slope was taken from, and that bound must be below half the least distance between
     two candidates. Returns the valuations and the largest distance of a slope from its
     valuation.
     """
     candidates = tuple(Fraction(later).limit_denominator(max_denominator) for _, later in slopes)
-    r = math.lcm(*(q.denominator for q in candidates))
+    r = ramification or math.lcm(*(q.denominator for q in candidates))
     if r > max_denominator:
         return None
     deviation = 0.0
@@ -544,14 +546,24 @@ def _branches(
             for x, y, z in zip(a.logs, b.logs, c.logs, strict=True)
         ]
         size = len(slopes) - 1
+        larger = [float(t) for t in taus[-3:-1]]
+        # The tolerance depends on the ramification of the branch, which any of the quantities,
+        # the Hessian included, can reveal: a branch whose u and G have integer valuations can
+        # still have v(det H) = -1/2. So r is first taken over every candidate valuation, and
+        # over those of u and G alone when the determinant's candidate is no valuation at all,
+        # as where points of X collide.
+        candidates = [Fraction(later).limit_denominator(max_denominator) for _, later in slopes]
+        r = math.lcm(*(q.denominator for q in candidates))
+        if r > max_denominator:
+            r = math.lcm(*(q.denominator for q in candidates[:size]))
         # A point that stays in X has the valuations 0 for u and G; its determinant can still
         # vanish or blow up where points collide, and it is not reported.
-        accepted = _accept(slopes[:size], [float(t) for t in taus[-3:-1]], spans, max_denominator)
+        accepted = _accept(slopes[:size], larger, spans, max_denominator, r)
         if accepted is None:
             return None
         valuations, deviation = accepted
         if any(valuations):
-            whole = _accept(slopes, [float(t) for t in taus[-3:-1]], spans, max_denominator)
+            whole = _accept(slopes, larger, spans, max_denominator, r)
             if whole is None:
                 return None
             valuations, deviation = whole
@@ -671,6 +683,12 @@ def escaping_critical_points(
     next value of tau, 10^(-(2 k_last - k_before)), is added once; if a slope still fails,
     ComputationError is raised: a valuation is never guessed. The whole computation is repeated
     with the exponents of ``check_seed``, and the two must give the same groups and valuations.
+    The ramification r is taken over every quantity, det H included, so a branch whose u and G
+    have integer valuations but whose determinant does not gets the tolerance of its true r. The
+    rule checks that each slope lies within the bound of a rational of denominator at most
+    ``max_denominator``, not that the slopes converge: a valuation whose true denominator exceeds
+    ``max_denominator`` is refused, or, for a very large denominator, could be taken for a nearby
+    rational of small denominator.
 
     **What is exact and what is numerical.** The counts are exact counts of critical points with
     multiplicity, by :func:`~feynkit.point_count.critical_point_count`, as reliable as that

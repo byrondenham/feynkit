@@ -31,15 +31,16 @@ diagram given by its CNickel string.
 18. [AConfiguration: arbitrary GKZ inputs](#aconfiguration-arbitrary-gkz-inputs)
 19. [Landau singularities](#landau-singularities)
 20. [Torus point counts](#torus-point-counts)
-21. [Degenerate faces](#degenerate-faces)
-22. [Strata and the stratum sum](#strata-and-the-stratum-sum)
-23. [Monodromy tuples](#monodromy-tuples)
-24. [The benchmark bank](#the-benchmark-bank)
-25. [Conformal and BMS artifact factories](#conformal-and-bms-artifact-factories)
-26. [The database](#the-database)
-27. [Visualisation and export](#visualisation-and-export)
-28. [Standard diagram library](#standard-diagram-library)
-29. [References](#references)
+21. [Escaping critical points](#escaping-critical-points)
+22. [Degenerate faces](#degenerate-faces)
+23. [Strata and the stratum sum](#strata-and-the-stratum-sum)
+24. [Monodromy tuples](#monodromy-tuples)
+25. [The benchmark bank](#the-benchmark-bank)
+26. [Conformal and BMS artifact factories](#conformal-and-bms-artifact-factories)
+27. [The database](#the-database)
+28. [Visualisation and export](#visualisation-and-export)
+29. [Standard diagram library](#standard-diagram-library)
+30. [References](#references)
 
 ---
 
@@ -2883,6 +2884,73 @@ function has one critical point.
 
 ---
 
+## Escaping critical points
+
+Where the number of critical points of $\Phi = \sum_e \nu_e \log u_e - (D/2) \log G$ drops, some
+of them have left $X$, the complement of $\{G = 0\}$ in the torus.
+`escaping_critical_points(g, variables, point, parameter, at=a)` in `feynkit.escaping_points`
+follows the line on which `parameter` equals $a + \tau$ and every other symbol takes its value in
+`point`, keyed as for `critical_point_count`; `parameter` is a symbol of $G$ or, for a symbol
+occurring only to even powers such as a mass, its square. Over the Puiseux series in $\tau$ the
+critical points are branches $u_e \sim c_e \tau^{v_e}$ with rational $v_e$, tropical critical
+points in the sense of Agostini, Brysiewicz, Fevola, Kühne, Sturmfels and Telen (2023,
+arXiv:2107.10518), and a branch escapes when some $v(u_e)$ or $v(G)$ is not 0: it tends to a
+coordinate hyperplane, to infinity or to $\{G = 0\}$.
+
+The function returns an `EscapingCriticalPoints` with the counts of `critical_point_count` at a
+generic point of the line and at $\tau = 0$, the number of escaping branches, which must equal the
+drop, and `groups`: for each set of escaping branches with the same valuations an
+`EscapingBranches` with `branches`, `valuations` ($v(u_e)$ in the order of `variables`),
+`polynomial_valuation` ($v(G)$), `hessian_valuation` ($v(\det H)$), `ramification` (the least
+common denominator of the valuations) and `coefficients`, the leading coefficients
+$u_e/\tau^{v_e}$ and $G/\tau^{v(G)}$ of each branch at the smallest $\tau$, in double precision.
+$H$ is the Hessian of $\Phi$ in the coordinates $\log u_e$; with `hessian="affine"` it is taken in
+the $u_e$, and since $\det H^{\mathrm{aff}} = \det H / (u_1 \cdots u_N)^2$ at a critical point,
+$v(\det H)$ moves by $-2 \sum_e v(u_e)$ and nothing else changes.
+
+msolve solves the critical equations exactly, as a rational univariate representation over
+$\mathbb{Q}$, at $\tau = 10^{-15}$, $10^{-20}$ and $10^{-25}$ (`steps`), python-flint isolates the
+points in ball arithmetic, and the slopes of $\log|u_e|$, $\log|G|$ and $\log|\det H|$ against
+$\log\tau$ give the valuations. A slope is accepted only when it lies within
+$100\,\tau_a^{1/r}/\log(\tau_a/\tau_b)$ of a rational of denominator at most `max_denominator`
+(6), $\tau_a > \tau_b$ being the values it is taken between and $r$ the common denominator of the
+valuations of the point, since the next term of a branch of ramification $r$ is smaller by
+$\tau^{1/r}$. Otherwise $\tau = 10^{-30}$ is added, and if a slope still fails, `ComputationError`
+is raised rather than a valuation guessed. The exponents are drawn with `seed`, and the
+computation is repeated with `check_seed` (`seed + 1` by default); the valuations must agree. The
+counts and the representations are exact; the valuations and coefficients are numerical
+(`deviation` is the largest distance of a slope from its valuation). It needs msolve and
+python-flint, and raises `RuntimeError` without either. The design note
+`docs/design/2026-12-03-escaping-critical-points.md` gives the details.
+
+```python
+import sympy as sp
+
+from feynkit.escaping_points import escaping_critical_points
+
+u1, u2, s, m1, m2 = sp.symbols("u1 u2 s m1 m2")
+g = u1 + u2 + (m1**2 * u1 + m2**2 * u2) * (u1 + u2) - s * u1 * u2   # the bubble at mu = 1
+
+r = escaping_critical_points(g, [u1, u2], {m1**2: 1, m2**2: 4}, s, at=9)
+(b,) = r.groups
+print(r.generic_count, r.special_count, r.escaping)            # 3 2 1
+print(*b.valuations, b.polynomial_valuation, b.hessian_valuation, b.ramification)   # -1 -1 -1 -1 1
+
+r = escaping_critical_points(g, [u1, u2], {m1**2: 1, m2**2: 1}, s, at=0)
+(b,) = r.groups
+print(r.generic_count, r.special_count, r.escaping)            # 3 1 2
+print(*b.valuations, b.polynomial_valuation, b.hessian_valuation, b.ramification)   # -1/2 -1/2 0 -1 2
+```
+
+At the threshold $s = (m_1 + m_2)^2 = 9$ the quadratic part of $G$ is $(u_1 - 2u_2)^2$, and one
+critical point leaves through infinity along $u_1 = 2u_2$, with $u_e$ and $G$ growing like
+$1/\tau$. With equal masses at $s = 0$ a pair of branches
+$u_1 \approx -u_2 \approx w\,\tau^{-1/2}$, exchanged by the sign of $\tau^{1/2}$, leaves while
+$G$ stays finite. The two
+calls take about a second each.
+
+---
+
 ## Degenerate faces
 
 A face $F$ of the Newton polytope of $G$, the polytope itself included, is degenerate when $G$
@@ -4177,3 +4245,7 @@ tetrahedron = FeynmanIntegral(g, propagator_exponents={i+1: nu[i] for i in range
 33. Klausen, R.P. (2020). Hypergeometric series representations of Feynman integrals by GKZ
     hypergeometric systems. *JHEP* **04**, 121.
     [arXiv:1910.08651](https://arxiv.org/abs/1910.08651)
+
+34. Agostini, D., Brysiewicz, T., Fevola, C., Kühne, L., Sturmfels, B. and Telen, S. (2023).
+    Likelihood degenerations. *Adv. Math.* **414**, 108863.
+    [arXiv:2107.10518](https://arxiv.org/abs/2107.10518)

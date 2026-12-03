@@ -387,3 +387,59 @@ def test_guide_example_prints_its_comments(capsys: pytest.CaptureFixture[str]) -
     assert len(expected) == 4
     exec(compile(code, "docs/guide.md", "exec"), {})
     assert capsys.readouterr().out.splitlines() == expected
+
+
+Z = sp.Symbol("z")
+X, Y = sp.symbols("x y")
+
+
+@requires_msolve
+@requires_flint
+class TestBranchesReachingG:
+    """Branches that stay at a finite point of the torus and run into {G = 0}."""
+
+    def test_double_point(self) -> None:
+        # G = (x - 1)^2 + z, Phi = nu log x - (D/2) log G. The critical equation
+        # nu G = (D/2) x G' = (D/2) 2 x (x - 1) is quadratic in x: 2 points. At z = 0, x = 1 lies
+        # on G = 0 and is excluded, leaving nu (x - 1) = D x: 1 point. With x = 1 + e the
+        # escaping branch has nu z ~ D e, so e ~ z, v(x) = 0 and G = e^2 + z ~ z, v(G) = 1. In
+        # log coordinates H = -(D/2)(theta^2 G / G - (theta G / G)^2), theta G = 2 x e ~ z and
+        # theta^2 G = x (4 x - 2) -> 2, so H ~ -D / z and v(det H) = -1.
+        result = escaping_critical_points((X - 1) ** 2 + Z, [X], {}, Z, at=0)
+        assert (result.generic_count, result.special_count, result.escaping) == (2, 1, 1)
+        (group,) = result.groups
+        assert group.valuations == (F(0),)
+        assert (group.polynomial_valuation, group.hessian_valuation) == (F(1), F(-1))
+        assert group.ramification == 1
+
+    def test_cusp_with_a_fractional_hessian_valuation(self) -> None:
+        # G = (x - 1)^3 + z: nu G = (D/2) 3 x (x - 1)^2 is cubic, 3 points; at z = 0 only
+        # nu (x - 1) = (3 D / 2) x remains, 1 point. With x = 1 + e: nu z ~ (3 D / 2) e^2, so
+        # e ~ +-z^(1/2), a ramified pair with v(x) = 0 and G = e^3 + z ~ z, v(G) = 1. Here
+        # theta G = 3 x e^2 ~ z and theta^2 G = x (3 e^2 + 6 x e) ~ 6 e ~ z^(1/2), so
+        # theta^2 G / G ~ z^(-1/2) dominates and v(det H) = -1/2: the coordinate and G
+        # valuations are integers, the Hessian alone carries the ramification.
+        result = escaping_critical_points((X - 1) ** 3 + Z, [X], {}, Z, at=0)
+        assert (result.generic_count, result.special_count, result.escaping) == (3, 1, 2)
+        (group,) = result.groups
+        assert group.branches == 2
+        assert group.valuations == (F(0),)
+        assert (group.polynomial_valuation, group.hessian_valuation) == (F(1), F(-1, 2))
+        assert group.ramification == 2
+
+    def test_node_in_two_variables(self) -> None:
+        # G = (x - 1)(y - 1) + z, a = x - 1, b = y - 1: nu_1 G = (D/2) x b and nu_2 G = (D/2) y a.
+        # Near (1, 1), G ~ z forces b ~ nu_1 z / (D/2) and a ~ nu_2 z / (D/2): v(x, y) = (0, 0),
+        # G = a b + z ~ z, v(G) = 1. theta_1 theta_2 G = x y -> 1 while theta_1^2 G = x b and
+        # theta_2^2 G = y a are of order z, so theta theta G / G has off-diagonal entries ~ 1/z
+        # and diagonal ones of order 1: det H ~ -(D/2)^2 / z^2, v(det H) = -2.
+        # At z = 0, G = a b and y != 1 leaves nu_1 a = (D/2) x, x != 1 leaves nu_2 b = (D/2) y:
+        # 1 point. For z != 0, eliminating b with nu_2 (1 + a) b = nu_1 (1 + b) a leaves a
+        # quadratic in a: 2 points, so the drop is the one branch above.
+        result = escaping_critical_points((X - 1) * (Y - 1) + Z, [X, Y], {}, Z, at=0)
+        assert (result.generic_count, result.special_count, result.escaping) == (2, 1, 1)
+        (group,) = result.groups
+        assert group.valuations == (F(0), F(0))
+        assert group.branches == 1
+        assert (group.polynomial_valuation, group.hessian_valuation) == (F(1), F(-2))
+        assert group.ramification == 1

@@ -282,3 +282,92 @@ def _far() -> float:
     import time
 
     return time.monotonic() + 60
+
+
+@requires_msolve
+@requires_flint
+def test_one_more_value_of_tau_when_a_slope_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The first reading of the slopes is refused once; the function then solves at
+    # tau = 10^(-(2 * 25 - 20)) = 10^-30 and reads the last three values.
+    calls: list[int] = []
+    original = ep._branches
+
+    def refuse_once(*args: object, **kwargs: object) -> object:
+        calls.append(1)
+        if len(calls) == 1:
+            return None
+        return original(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ep, "_branches", refuse_once)
+    result = escaping_critical_points(bubble(), U, {M1**2: 1, M2**2: 4}, S, at=9)
+    assert result.taus[-1] == F(1, 10**30)
+    assert len(result.taus) == 4
+    assert result.groups[0].valuations == (F(-1), F(-1))
+
+
+SUNRISE = "111e|e|:nnn"
+
+
+@pytest.mark.slow
+@requires_msolve
+@requires_flint
+class TestSunrise:
+    """The two-loop sunrise with three different masses, m_e^2 = 1, 4 and 16."""
+
+    @staticmethod
+    def family() -> tuple[sp.Expr, list[sp.Symbol], dict[str, sp.Symbol]]:
+        from feynkit import FeynmanIntegral
+
+        fi = FeynmanIntegral.from_cnickel(SUNRISE)
+        g = sp.expand(fi.symanzik.g.subs(fi.graph.energy_scale, 1))
+        return g, list(fi.symanzik.lp_parameters), {x.name: x for x in g.free_symbols}
+
+    def point(self, names: dict[str, sp.Symbol]) -> dict[sp.Expr, int]:
+        return {names[f"m_{e}"] ** 2: m for e, m in enumerate((1, 4, 16), start=1)}
+
+    @pytest.mark.parametrize(
+        ("at", "drop"),
+        [(49, 1), (25, 1), (9, 1), (1, 1), (0, 3)],
+        ids=[
+            "threshold",
+            "pseudo-threshold-25",
+            "pseudo-threshold-9",
+            "pseudo-threshold-1",
+            "zero",
+        ],
+    )
+    def test_escaping_branches_number_the_drop(self, at: int, drop: int) -> None:
+        # The threshold s = (1 + 2 + 4)^2 and the pseudo-thresholds (1 + 2 - 4)^2, (1 - 2 + 4)^2
+        # and (-1 + 2 + 4)^2: the count drops from 7 to 6. At s = 0 it drops to 4.
+        g, variables, names = self.family()
+        result = escaping_critical_points(g, variables, self.point(names), names["s"], at=at)
+        assert result.generic_count == 7
+        assert result.generic_count - result.special_count == drop
+        assert result.escaping == drop == sum(group.branches for group in result.groups)
+
+    def test_threshold_and_zero(self) -> None:
+        # At the threshold one branch leaves through infinity, every u_e growing like 1/tau and G
+        # like 1/tau^2 (G has degree 3 = L + 1, U degree 2). At s = 0 three branches stay in the
+        # torus and reach {G = 0}, G vanishing to first order.
+        g, variables, names = self.family()
+        threshold = escaping_critical_points(g, variables, self.point(names), names["s"], at=49)
+        (group,) = threshold.groups
+        assert group.valuations == (F(-1),) * 3
+        assert group.polynomial_valuation == F(-2)
+        zero = escaping_critical_points(g, variables, self.point(names), names["s"], at=0)
+        (group,) = zero.groups
+        assert (group.branches, group.valuations, group.polynomial_valuation) == (
+            3,
+            (F(0),) * 3,
+            F(1),
+        )
+
+    def test_valuations_do_not_depend_on_the_seed(self) -> None:
+        g, variables, names = self.family()
+        results = [
+            escaping_critical_points(
+                g, variables, self.point(names), names["s"], at=49, seed=seed, check_seed=seed + 5
+            )
+            for seed in (0, 3)
+        ]
+        assert [_key(x) for x in results[0].groups] == [_key(x) for x in results[1].groups]

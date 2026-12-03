@@ -9,6 +9,7 @@ root of its univariate polynomial expanded term by term, and the other quantitie
 
 from __future__ import annotations
 
+import re
 import subprocess
 from fractions import Fraction
 from pathlib import Path
@@ -371,3 +372,18 @@ class TestSunrise:
             for seed in (0, 3)
         ]
         assert [_key(x) for x in results[0].groups] == [_key(x) for x in results[1].groups]
+
+
+GUIDE = Path(__file__).resolve().parents[1] / "docs" / "guide.md"
+
+
+@requires_msolve
+@requires_flint
+def test_guide_example_prints_its_comments(capsys: pytest.CaptureFixture[str]) -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    section = guide.split("\n## Escaping critical points\n", 1)[1].split("\n## ", 1)[0]
+    (code,) = re.findall(r"```python\n(.*?)```", section, re.DOTALL)
+    expected = [line.rsplit("# ", 1)[1] for line in code.splitlines() if line.startswith("print(")]
+    assert len(expected) == 4
+    exec(compile(code, "docs/guide.md", "exec"), {})
+    assert capsys.readouterr().out.splitlines() == expected
